@@ -76,6 +76,10 @@ function engine(inputs,isExample=false) {
       $("workspace").hidden = false;
       $("sources").textContent = plural(report.cues,"cue")+" · "+report.matched+" matched · "+report.flagged+" flagged";
       $("mediaButton").disabled = $("exportButton").disabled = false;
+      $("restoreButton").disabled=false;
+      $("jsonHint").textContent=report.input_sha256
+        ? "All values and notes for a later review · JSON"
+        : "Report only · Restoring requires Web Crypto";
       flagsOnly = report.flagged>0;
       index = report.items.findIndex(r=>!flagsOnly || isFlag(r));
       if ($("inputDialog").open) $("inputDialog").close();
@@ -428,6 +432,8 @@ for (const button of document.querySelectorAll("[data-close]")) {
 }
 for (const id of ["helpButton","noteHelp","about"]) $(id).onclick=()=>$("helpDialog").showModal();
 $("exportButton").onclick=()=>$("exportDialog").showModal();
+
+{{restore}}
 
 function download(name,mime,content) {
   const link=document.createElement("a");

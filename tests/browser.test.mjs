@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {before,after,test} from "node:test";
 import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
@@ -79,7 +80,10 @@ test("single HTML opens offline and the JSON equals the native build",async t=>{
   }catch(err){
     assert.equal(err.status,1); result=JSON.parse(err.stdout);
   }
-  assert.deepEqual({...report,items:clean},result);
+  const {input_sha256,...native}=report;
+  const hash=async file=>createHash("sha256").update(await readFile(fixture(file))).digest("hex");
+  assert.deepEqual(input_sha256,{script:await hash("launch.txt"),captions:await hash("launch.srt")});
+  assert.deepEqual({...native,items:clean},result);
   assert.equal(await page.evaluate(()=>window.localStorage.length),0);
 });
 
@@ -183,7 +187,7 @@ test("automated WCAG A and AA checks on the review and dialogs",async t=>{
   const page=await setup(t);
   for(const width of [1366,360]){
     await page.setViewportSize({width,height:844});
-    for(const name of [null,"Compare files","How it works","Export report"]){
+    for(const name of [null,"Compare files","How it works","Export report","Restore review"]){
       if(name)await click(page,name);
       const results=await new AxeBuilder({page}).setLegacyMode(true)
         .withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
@@ -226,4 +230,74 @@ test("a slow comparison locks the draft, remains cancellable and cannot replace 
   await click(page,"Edit current inputs");
   assert.equal(await page.locator("#reference").inputValue(),"$20");
   assert.equal(await controls.evaluateAll(elements=>elements.every(el=>!el.disabled)),true);
+});
+
+const uploadSaved=(page,raw)=>page.locator("#savedFile").setInputFiles({
+  name:"notes.json",mimeType:"application/json",buffer:Buffer.from(raw)
+});
+test("a JSON handoff restores decisions, keeps live notes and advances to the next open flag",async t=>{
+  const first=await setup(t);
+  await first.locator("#note").fill("Price confirmed by the editor.");
+  await click(first,"Mark reviewed");
+  await click(first,"All values 5");
+  await click(first,"Next value");
+  await first.locator("#note").fill("This matched value is important.");
+  const [,raw]=await exportText(first,"#json");
+  const second=await setup(t,360);
+  await click(second,"Next value");
+  await second.locator("#note").fill("Still waiting on the discount.");
+  await click(second,"Restore review");
+  await uploadSaved(second,raw);
+  await second.getByText("Both inputs match. Add 2 notes and 1 review mark?").waitFor();
+  assert.equal(await second.locator("#reviewed").textContent(),"0 of 2 flags reviewed");
+  await click(second,"Restore notes and marks");
+  assert.equal(await second.locator("#reviewed").textContent(),"1 of 2 flags reviewed");
+  assert.equal(await second.locator("#finding").textContent(),"15% → 50%");
+  assert.equal(await second.locator("#note").inputValue(),"Still waiting on the discount.");
+  await click(second,"Previous value");
+  assert.equal(await second.locator("#note").inputValue(),"Price confirmed by the editor.");
+  await click(second,"All values 5");
+  await click(second,"Next value");
+  assert.equal(await second.locator("#note").inputValue(),"This matched value is important.");
+  await click(second,"Restore review");
+  await uploadSaved(second,raw);
+  await second.getByText(/no new notes/).waitFor();
+  assert.equal(await second.locator("#applySaved").isDisabled(),true);
+});
+
+test("differing inputs, altered evidence, invalid marks and conflicting notes leave the entire review intact",async t=>{
+  const page=await setup(t);
+  await page.locator("#note").fill("Keep this one");
+  const [,raw]=await exportText(page,"#json");
+  await click(page,"Restore review");
+  await uploadSaved(page,"broken");
+  await page.locator("#restoreError").waitFor();
+  for (const [modify,message] of [
+    [r=>{r.items[0].note="Discard this";},/Conflicting notes/],
+    [r=>{r.items[4].caption.cue.end_ms++;},/differs/],
+    [r=>{r.items[4].note="x".repeat(2001);},/Invalid review/],
+    [r=>{r.items[4].reviewed=true;},/Invalid review/],
+    [r=>{r.items.reverse();},/differs/],
+    [r=>{r.items[4].reviewed="true";},/Invalid review/],
+    [r=>{delete r.input_sha256;},/full JSON report/]
+  ]) {
+    const draft=JSON.parse(raw);
+    draft.items[0].reviewed=true;
+    modify(draft);
+    await uploadSaved(page,JSON.stringify(draft));
+    await page.locator("#restoreError").filter({hasText:message}).waitFor();
+    assert.equal(await page.locator("#applySaved").isDisabled(),true);
+  }
+  await click(page,"Cancel restore");
+  assert.equal(await page.locator("#reviewed").textContent(),"0 of 2 flags reviewed");
+  assert.equal(await page.locator("#note").inputValue(),"Keep this one");
+  // Same numbers and identical evidence lines, different text elsewhere.
+  const other=await setup(t);
+  const ref=await readFile(fixture("launch.txt"),"utf8");
+  await compare(other,ref+"\nAnother page.",await readFile(fixture("launch.srt"),"utf8"));
+  await other.locator("#inputDialog").waitFor({state:"hidden"});
+  await click(other,"Restore review");
+  await uploadSaved(other,raw);
+  await other.getByText(/script or captions have changed/).waitFor();
+  assert.equal(await other.locator("#applySaved").isDisabled(),true);
 });

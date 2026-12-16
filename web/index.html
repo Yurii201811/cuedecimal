@@ -109,7 +109,7 @@
 </main>
 <footer class="wrap">
   <span>CueDecimal {{version}} <i>·</i> <button id="about" class="plain">Scope and limits</button></span>
-  <span>Export to keep your notes. Closing this page clears the review.</span>
+  <span>Export JSON to keep your notes. <button id="restoreButton" class="plain" disabled>Restore review</button></span>
 </footer>
 
 <dialog id="inputDialog" aria-labelledby="inputTitle">
@@ -136,11 +136,12 @@
   <ol>
     <li><strong>Compare files.</strong> Choose a plain English script and an SRT or WebVTT transcript, or paste the text. The default example contains two deliberate errors.</li>
     <li><strong>Check the value and context.</strong> A price written as “25 cents” matches “$0.25”. “$25” is flagged. Open a recording to jump to the selected caption, then play it to listen.</li>
-    <li><strong>Keep an edit list.</strong> Add notes and mark flags reviewed. This records a decision in this tab. Your files are never rewritten. Export a report before you leave.</li>
+    <li><strong>Keep an edit list.</strong> Add notes and mark flags reviewed. Export a CSV for editing or JSON to keep your work. Closing the page clears the review.</li>
+    <li><strong>Return later.</strong> Compare the same two files, then choose Restore review and open your saved JSON. The browser checks both inputs before adding notes and review marks.</li>
   </ol>
   <h3>What a match means</h3>
   <p>Recognized numbers and supported units match in sequence. Repeated numbers can pair with the wrong sentence. Check names, missing words, timing and meaning separately.</p>
-  <p>Use a period for decimals and commas for thousands. Unqualified dollars and cents use USD. Pounds and pence use GBP. Use explicit units. Fractions, ranges, dates, identifiers, currency conversions and other languages are outside this check.</p>
+  <p>Use a period for decimals and commas for thousands. Dollars and cents default to USD, pounds and pence to GBP. Some named dates and spoken years are recognized. Check dates, ranges, fractions, identifiers and conversions by hand.</p>
   <p>Up to 2,000 numeric expressions per side. No recording is required. All processing runs in this browser.</p>
   <details><summary>Software and font licenses</summary><pre>{{notices}}</pre></details>
 </dialog>
@@ -148,7 +149,16 @@
   <div class="dialogtop"><h2 id="exportTitle">Export review</h2><button class="square" data-close aria-label="Cancel export"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
   <p>Both formats include your notes, review decisions and excerpts from each input. Share only with people who should see this material.</p>
   <button id="csv" class="choice"><span><strong>Caption edit list</strong><small>Flagged values and notes · CSV</small></span><svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
-  <button id="json" class="choice"><span><strong>Full comparison</strong><small>Every recognized value, source and timecode · JSON</small></span><svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
+  <button id="json" class="choice"><span><strong>Full comparison</strong><small id="jsonHint">All values and notes for a later review · JSON</small></span><svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
+</dialog>
+<dialog id="restoreDialog" class="small" aria-labelledby="restoreTitle">
+  <div class="dialogtop"><h2 id="restoreTitle">Restore review</h2><button class="square" data-close aria-label="Cancel restore"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+  <p>Compare the same script and captions first. Choose a full JSON report saved in this app. Only notes and review marks can be added. Conflicting notes stop the import.</p>
+  <p id="restoreSample" hidden>You’re reviewing the example. To restore another project, close this window and choose Compare files.</p>
+  <input type="file" accept=".json,application/json" id="savedFile" aria-label="Saved review JSON" hidden>
+  <p id="restoreStatus" role="status"></p>
+  <p id="restoreError" role="alert" class="error" hidden></p>
+  <div class="dialogActions"><button class="secondary" id="chooseSaved">Choose review JSON</button><button class="primary" id="applySaved" disabled>Restore notes and marks</button></div>
 </dialog>
 <script>{{app}}</script>
 </body></html>

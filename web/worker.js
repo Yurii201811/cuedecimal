@@ -17,7 +17,18 @@ self.onmessage = async ({data}) => {
     const length = engine.analyze(left.length);
     // The engine may have grown WebAssembly memory. Always bind a fresh view.
     const result = new Uint8Array(engine.memory.buffer, engine.output_ptr(), length);
-    self.postMessage(JSON.parse(new TextDecoder().decode(result)));
+    const report=JSON.parse(new TextDecoder().decode(result));
+    if (!report.error && self.crypto?.subtle) {
+      const hash=async input=>{
+        const digest=await self.crypto.subtle.digest("SHA-256",input);
+        return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+      };
+      // Bind saved decisions to the entire input pair, including text that
+      // was outside every excerpt. Never send input text to a remote service.
+      const [script,captions]=await Promise.all([hash(left),hash(right)]);
+      report.input_sha256={script,captions};
+    }
+    self.postMessage(report);
   } catch (error) {
     self.postMessage({error: error.message || "The browser could not start the comparison."});
   }

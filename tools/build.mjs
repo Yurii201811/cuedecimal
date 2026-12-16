@@ -12,7 +12,9 @@ if (!(await load("Cargo.toml")).includes(`version = "${version}"`)) throw Error(
 const moduleBytes=await binary("target/wasm32-unknown-unknown/release/cuedecimal.wasm");
 const worker=(await load("web/worker.js")).replace("{{wasm}}",()=>moduleBytes);
 const defaults={reference:await load("examples/launch.txt"),captions:await load("examples/launch.srt")};
+const restore=await load("web/restore.js");
 const js=(await load("web/app.js"))
+  .replace("{{restore}}",()=>restore)
   .replace("{{worker}}",()=>JSON.stringify(worker))
   .replace("{{sample}}",()=>JSON.stringify(defaults))
   .replaceAll(/<\/script/gi,"<\\/script");
