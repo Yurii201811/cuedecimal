@@ -7,9 +7,9 @@
 
 Compare an approved English script with SRT or WebVTT captions. The offline browser app and the command-line tool use the same Rust code. No account, upload, model or API key is needed.
 
-[**Try the example**](https://yurii201811.github.io/demos/cuedecimal/) · [Download v0.1.0](https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.0) · [How the comparison works](docs/comparison.md) · [Speech evaluation](benchmark/librispeech/README.md)
+[**Try the example**](https://yurii201811.github.io/demos/cuedecimal/) · [Download CueDecimal.html](https://github.com/Yurii201811/cuedecimal/releases/download/v0.1.1/CueDecimal.html) · [CLI and checksums](https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.1) · [Comparison rules](docs/comparison.md) · [Speech evaluation](benchmark/librispeech/README.md)
 
-**Using v0.1.0?** Check compound amounts and rates manually. That release can miss “two-million-dollar” becoming “two-billion-dollar” or “$15 a month” becoming “$15 a week”. The [development build](#build-and-test) flags both and accepts “$15/mo” for “$15 a month”. See [which intervals it recognizes](docs/comparison.md#rates).
+**New in v0.1.1** · The checker flags “$15 a month” becoming “$15 a week” and accepts “$15/mo” as the same monthly price. It also distinguishes “two-million-dollar” from “two-billion-dollar”. [Compare both releases](https://yurii201811.github.io/projects/cuedecimal/#compare) or [check which intervals are supported](docs/comparison.md#rates).
 
 [![CueDecimal shows two changes on a 15-second timeline. The selected cue at one second compares twenty-five cents to $25.](docs/review.png)](https://yurii201811.github.io/demos/cuedecimal/)
 
@@ -21,11 +21,13 @@ Compare an approved English script with SRT or WebVTT captions. The offline brow
 4. Add a note or mark the flag reviewed. **Export report** gives you a CSV edit list or a full JSON comparison. CueDecimal leaves the original captions untouched.
 5. To continue later, compare the same inputs, choose **Restore review** and open your saved JSON. Check the preview before adding the notes and marks. A changed input, changed finding or conflicting note stops the import.
 
+If an older review has different findings, keep its JSON and [original app](https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.0) together. Compare the inputs again before carrying decisions over.
+
 Closing the page clears the session. Exports include excerpts and notes. Keep them with the original files. Restoring needs a browser with Web Crypto. It checks the input pair and cannot identify who made the edits.
 
 ## Use the command line
 
-[Download a CLI archive](https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.0) for Linux or macOS on x64 or ARM64, or Windows on x64. Unpack the whole folder and open a terminal there. On Windows, use `.\cuedecimal.exe` in place of `./cuedecimal`. The builds have no publisher signature or notarization. You can also build from source.
+[Download a CLI archive](https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.1) for Linux or macOS on x64 or ARM64, or Windows on x64. Unpack the whole folder and open a terminal there. On Windows, use `.\cuedecimal.exe` in place of `./cuedecimal`. The builds have no publisher signature or notarization. You can also build from source.
 
 ```sh
 ./cuedecimal examples/launch.txt examples/launch.srt
