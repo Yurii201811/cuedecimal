@@ -1,0 +1,14 @@
+{
+  "name": "cuedecimal-web",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "build": "cargo build --locked --release --lib --target wasm32-unknown-unknown && node tools/build.mjs",
+    "test": "node --test --test-timeout=60000 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.66.0"
+  }
+}

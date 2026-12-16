@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Check prices, quantities and percentages in SRT and WebVTT captions against an English script, offline in your browser.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; font-src data:; img-src data:; style-src 'unsafe-inline'; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230a3937'/%3E%3Cpath d='M11 15h26M11 24h18M11 33h13' stroke='%23a4f0cb' stroke-width='4'/%3E%3Ccircle cx='34' cy='33' r='4' fill='%23ffa578'/%3E%3C/svg%3E">
+<title>CueDecimal · Caption review</title>
+<style>{{css}}</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="film" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m10 9 5 3-5 3z"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+<symbol id="sub" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 11h3m3 0h6M6 15h7m3 0h2"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></symbol>
+</svg>
+<header>
+  <div class="wrap bar">
+    <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#103937"/><path d="M9 12h22M9 20h16M9 28h11" stroke="#a3f4cb" stroke-width="3.3"/><circle cx="28.5" cy="27.8" r="3.35" fill="#ffa875"/></svg>CueDecimal</div>
+    <div class="options">
+      <span class="privacy"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>Files stay on this device</span>
+      <button id="helpButton" class="plain" aria-label="How it works"><svg class="icon" aria-hidden="true"><use href="#help"/></svg><span>How it works</span></button>
+      <button id="compareButton" class="primary"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Compare files</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="title">
+    <div><div class="titleline"><h1>Caption review</h1><span id="sample" class="tag">Example</span></div>
+      <p id="sources">Checking numbers against the approved script…</p>
+    </div>
+    <div class="options actionrow">
+      <button class="secondary" id="mediaButton" disabled><svg class="icon" aria-hidden="true"><use href="#film"/></svg><span>Open recording</span></button>
+      <input type="file" id="mediaFile" accept="audio/*,video/*" hidden aria-label="Local audio or video">
+      <button class="secondary" id="exportButton" disabled><svg class="icon" aria-hidden="true"><use href="#download"/></svg>Export report</button>
+    </div>
+  </div>
+  <noscript><p>Enable JavaScript and WebAssembly for offline review, or use the CueDecimal command line.</p></noscript>
+  <p id="globalError" role="alert" class="error" hidden></p>
+  <section id="playerWrap" hidden aria-label="Local recording">
+    <div class="row"><span id="mediaLabel"></span><button id="removeMedia" class="plain">Close recording</button></div>
+    <video id="recording" playsinline controls preload="metadata"></video>
+    <p id="mediaNotice" role="status"></p>
+  </section>
+  <div id="workspace" hidden>
+    <section class="timeline" aria-label="Timeline of recognized caption values">
+      <div class="timelineHead">
+        <div class="timehead"><span class="indicator"></span><strong id="time">00:00:00.000</strong><span id="cue"></span></div>
+        <div class="legend"><span><i></i>Flagged</span><span><i></i>Matched</span></div>
+      </div>
+      <div class="ruler" aria-hidden="true"><div id="ticks"></div></div>
+      <div class="track" id="track" role="group" aria-label="Jump to a number by cue"></div>
+      <div class="ticklabels" id="ticklabels" aria-hidden="true"></div>
+    </section>
+    <div class="workarea">
+      <section class="queue" aria-label="Values to compare">
+        <div id="filters" aria-label="Filter results" role="group">
+          <button id="flagged" aria-pressed="true">Flagged <span id="flagCount"></span></button>
+          <button id="showAll" aria-pressed="false">All values <span id="allCount"></span></button>
+        </div>
+        <div id="items" role="list"></div>
+        <select id="mobileItems" aria-label="Select a value"></select>
+        <div class="queueBottom"><span id="reviewed"></span><button id="noteHelp" class="plain">Review tips</button></div>
+      </section>
+      <section id="inspector" aria-labelledby="finding">
+        <div class="inspecthead">
+          <div><span id="issueKind"></span><h2 id="finding" tabindex="-1"></h2></div>
+          <div class="pager">
+            <span class="mono" id="position"></span>
+            <button aria-label="Previous value" id="previous"><svg class="icon" aria-hidden="true"><use href="#back"/></svg></button>
+            <button aria-label="Next value" id="following"><svg class="icon" aria-hidden="true"><use href="#next"/></svg></button>
+          </div>
+        </div>
+        <div class="evidence">
+          <div class="evidenceSide" id="sourceSide">
+            <div class="fieldLabel"><svg class="icon" aria-hidden="true"><use href="#file"/></svg>Approved script</div>
+            <p class="big" id="refValue"></p>
+            <p class="context" id="refContext"></p>
+            <div class="where" id="refWhere"></div>
+          </div>
+          <div class="evidenceSide" id="captionSide">
+            <div class="fieldLabel"><svg class="icon" aria-hidden="true"><use href="#sub"/></svg>Caption</div>
+            <p class="big" id="capValue"></p>
+            <p class="context" id="capContext"></p>
+            <div class="where" id="capWhere"></div>
+          </div>
+        </div>
+        <div class="decision">
+          <div id="explain"></div>
+          <button id="markDone" class="primary"><svg class="icon" aria-hidden="true"><use href="#check"/></svg><span>Mark reviewed</span></button>
+        </div>
+        <label class="notes" for="note">Review note <span>Optional</span></label>
+        <textarea id="note" rows="2" maxlength="2000" placeholder="Leave an edit or a question for the captioner…" autocomplete="off"></textarea>
+      </section>
+    </div>
+    <p class="sr" aria-live="polite" id="updates"></p>
+  </div>
+</main>
+<footer class="wrap">
+  <span>CueDecimal {{version}} <i>·</i> <button id="about" class="plain">Scope and limits</button></span>
+  <span>Export to keep your notes. Closing this page clears the review.</span>
+</footer>
+
+<dialog id="inputDialog" aria-labelledby="inputTitle">
+  <div class="dialogtop"><h2 id="inputTitle">Compare numbers</h2><button class="square" data-close aria-label="Cancel comparison"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+  <p>Use an English script and its timed captions. Paste text or select UTF-8 files up to 2 MiB each.</p>
+  <div class="inputGrid">
+    <div><div class="row"><label for="reference">Approved script</label><button class="link" id="refOpen">Open TXT</button></div>
+      <input type="file" id="refFile" hidden accept=".txt,text/plain" aria-label="Script text file">
+      <textarea spellcheck="false" id="reference" placeholder="The refill costs twenty-five cents." autocomplete="off"></textarea>
+      <div class="fileLabel" id="refName">Plain text</div></div>
+    <div><div class="row"><label for="captions">Timed captions</label><button class="link" id="capOpen">Open SRT / VTT</button></div>
+      <input type="file" id="capFile" hidden accept=".srt,.vtt,text/vtt,text/plain" aria-label="Caption file">
+      <textarea spellcheck="false" id="captions" placeholder="1&#10;00:00:01,000 --> 00:00:03,250&#10;The refill costs $25." autocomplete="off"></textarea>
+      <div class="fileLabel" id="capName">SRT or WebVTT</div></div>
+  </div>
+  <p id="inputError" class="error" role="alert" hidden></p>
+  <label id="discardWarning" hidden><input id="replace" type="checkbox"> Replace this review and its notes. Export first to keep them.</label>
+  <div class="dialogActions"><button id="useSample" class="plain">Load example</button>
+    <div class="options"><button id="editInputs" class="plain" hidden>Edit current inputs</button><button class="primary" id="runCheck">Compare numbers<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button></div>
+  </div>
+</dialog>
+<dialog id="helpDialog" class="small" aria-labelledby="helpTitle">
+  <div class="dialogtop"><h2 id="helpTitle">Review a caption track</h2><button class="square" data-close aria-label="Close help"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+  <ol>
+    <li><strong>Compare files.</strong> Choose a plain English script and an SRT or WebVTT transcript, or paste the text. The default example contains two deliberate errors.</li>
+    <li><strong>Check the value and context.</strong> A price written as “25 cents” matches “$0.25”. “$25” is flagged. Open a recording to jump to the selected caption, then play it to listen.</li>
+    <li><strong>Keep an edit list.</strong> Add notes and mark flags reviewed. This records a decision in this tab. Your files are never rewritten. Export a report before you leave.</li>
+  </ol>
+  <h3>What a match means</h3>
+  <p>Recognized numbers and supported units match in sequence. Repeated numbers can pair with the wrong sentence. Check names, missing words, timing and meaning separately.</p>
+  <p>Use a period for decimals and commas for thousands. Unqualified dollars and cents use USD. Pounds and pence use GBP. Use explicit units. Fractions, ranges, dates, identifiers, currency conversions and other languages are outside this check.</p>
+  <p>Up to 2,000 numeric expressions per side. No recording is required. All processing runs in this browser.</p>
+  <details><summary>Software and font licenses</summary><pre>{{notices}}</pre></details>
+</dialog>
+<dialog id="exportDialog" class="small" aria-labelledby="exportTitle">
+  <div class="dialogtop"><h2 id="exportTitle">Export review</h2><button class="square" data-close aria-label="Cancel export"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+  <p>Both formats include your notes, review decisions and excerpts from each input. Share only with people who should see this material.</p>
+  <button id="csv" class="choice"><span><strong>Caption edit list</strong><small>Flagged values and notes · CSV</small></span><svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
+  <button id="json" class="choice"><span><strong>Full comparison</strong><small>Every recognized value, source and timecode · JSON</small></span><svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
+</dialog>
+<script>{{app}}</script>
+</body></html>

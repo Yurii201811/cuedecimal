@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import {before,after,test} from "node:test";
+import {readFile} from "node:fs/promises";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {chromium} from "playwright";
+import AxeBuilder from "@axe-core/playwright";
+
+const pageURL = new URL("../dist/CueDecimal.html",import.meta.url);
+const fixture = file=>fileURLToPath(new URL("../examples/"+file,import.meta.url));
+let browser;
+before(async()=>{ browser=await chromium.launch(); });
+after(async()=>{ await browser?.close(); });
+
+async function setup(t,width=1366){
+  const context=await browser.newContext({offline:true,viewport:{width,height:825},acceptDownloads:true});
+  const errors=[], network=[];
+  t.after(async()=>{
+    await context.close();
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(network,[]);
+  });
+  const page=await context.newPage();
+  page.setDefaultTimeout(6000);
+  page.on("pageerror",err=>errors.push(err.message));
+  page.on("request",req=>{if(/^https?:/.test(req.url()))network.push(req.url());});
+  await page.goto(pageURL.href);
+  await page.getByRole("heading",{name:"$0.25 → $25.00"}).waitFor();
+  return page;
+}
+const button=(page,name)=>page.getByRole("button",{name,exact:true});
+const click=(page,name)=>button(page,name).click();
+async function compare(page,ref,caps) {
+  await click(page,"Compare files");
+  await page.locator("#reference").fill(ref);
+  await page.locator("#captions").fill(caps);
+  await click(page,"Compare numbers");
+}
+async function exportText(page,selector) {
+  await click(page,"Export report");
+  const ready=page.waitForEvent("download");
+  await page.locator(selector).click();
+  const download=await ready;
+  const text=await readFile(await download.path(),"utf8");
+  return [download.suggestedFilename(),text];
+}
+function sounds(seconds) {
+  // Uncompressed mono PCM silence, no decoder dependencies or personal media.
+  const data=Buffer.alloc(44+8000*2*seconds);
+  data.write("RIFF",0);
+  data.writeUInt32LE(data.length-8,4);
+  data.write("WAVEfmt ",8);
+  data.writeUInt32LE(16,16);
+  data.writeUInt16LE(1,20);
+  data.writeUInt16LE(1,22);
+  data.writeUInt32LE(8000,24);
+  data.writeUInt32LE(16000,28);
+  data.writeUInt16LE(2,32);
+  data.writeUInt16LE(16,34);
+  data.write("data",36);
+  data.writeUInt32LE(data.length-44,40);
+  return {name:"check.wav",mimeType:"audio/wav",buffer:data};
+}
+
+test("single HTML opens offline and the JSON equals the native build",async t=>{
+  const page=await setup(t);
+  assert.match(await page.locator("#explain").textContent(),/100×/);
+  const [name,raw]=await exportText(page,"#json");
+  assert.equal(name,"CueDecimal-review.json");
+  const report=JSON.parse(raw);
+  const clean=report.items.map(({note,reviewed,...rest})=>{
+    assert.equal(note,"");assert.equal(reviewed,false);return rest;
+  });
+  let result;
+  try{
+    execFileSync(process.platform==="win32"?"target/debug/cuedecimal.exe":"target/debug/cuedecimal",
+                 ["--json",fixture("launch.txt"),fixture("launch.srt")]);
+    assert.fail("the demo must flag two changes");
+  }catch(err){
+    assert.equal(err.status,1); result=JSON.parse(err.stdout);
+  }
+  assert.deepEqual({...report,items:clean},result);
+  assert.equal(await page.evaluate(()=>window.localStorage.length),0);
+});
+
+test("file picker and WebVTT, then invalid input leaves the last result usable",async t=>{
+  const page=await setup(t);
+  await click(page,"Compare files");
+  await page.locator("#refFile").setInputFiles(fixture("launch.txt"));
+  await page.locator("#capFile").setInputFiles(fixture("corrected.vtt"));
+  await click(page,"Compare numbers");
+  await page.getByText("5 cues · 5 matched · 0 flagged",{exact:true}).first().waitFor();
+  assert.equal(await button(page,"Flagged 0").isDisabled(),true);
+  assert.equal(await page.locator("#items button").count(),5);
+  await compare(page,"ten bottles","plain text");
+  await page.locator("#inputError").waitFor();
+  assert.match(await page.locator("#inputError").textContent(),/line 1/);
+  await click(page,"Cancel comparison");
+  assert.equal(await page.locator("#flagCount").textContent(),"0");
+  await click(page,"Compare files");
+  await click(page,"Edit current inputs");
+  assert.equal(await page.locator("#captions").inputValue(),await readFile(fixture("corrected.vtt"),"utf8"));
+  await page.locator("#capFile").setInputFiles({name:"broken.srt",mimeType:"text/plain",buffer:Buffer.from([255,255])});
+  await page.locator("#inputError").waitFor();
+  assert.match(await page.locator("#inputError").textContent(),/UTF-8/);
+  assert.equal(await page.locator("#captions").inputValue(),"");
+});
+
+test("a reviewer can navigate, preserve notes and export edits without rewriting the input",async t=>{
+  const page=await setup(t);
+  const note='=Check "price", ask editor\nKeep $0.25';
+  await page.locator("#note").fill(note);
+  await click(page,"Mark reviewed");
+  await click(page,"Next value");
+  assert.equal(await page.locator("#note").inputValue(),"");
+  await click(page,"Previous value");
+  assert.equal(await page.locator("#note").inputValue(),note);
+  await page.locator("#items").getByRole("button").first().press("ArrowDown");
+  assert.equal(await page.locator("#finding").textContent(),"15% → 50%");
+  assert.equal(await page.locator("#reviewed").textContent(),"1 of 2 flags reviewed");
+  const [name,csv]=await exportText(page,"#csv");
+  assert.equal(name,"CueDecimal-edits.csv");
+  assert.match(csv,/"' =Check|"'=Check ""price"", ask editor/);
+  assert.match(csv,/"Yes"/);
+  assert.doesNotMatch(csv,/thirty-five dollars/);
+  const [,json]=await exportText(page,"#json");
+  assert.equal(JSON.parse(json).items[0].note,note);
+  assert.equal(JSON.parse(json).items[0].reviewed,true);
+  await click(page,"Compare files");
+  await click(page,"Load example");
+  await click(page,"Compare numbers");
+  assert.match(await page.locator("#inputError").textContent(),/replace/);
+  await page.locator("#replace").check();
+  await click(page,"Compare numbers");
+  await page.locator("#inputDialog").waitFor({state:"hidden"});
+  assert.equal(await page.locator("#reviewed").textContent(),"0 of 2 flags reviewed");
+});
+
+test("timeline and optional recording seek by cue, with bounds checks",async t=>{
+  const page=await setup(t);
+  await page.locator("#mediaFile").setInputFiles(sounds(15));
+  await page.waitForFunction(()=>document.querySelector("video").currentTime===1);
+  await click(page,"Cue 04, 50%, flagged");
+  await page.waitForFunction(()=>document.querySelector("video").currentTime===9.65);
+  assert.equal(await page.locator("video").evaluate(el=>el.paused),true);
+  await page.locator("#mediaFile").setInputFiles(sounds(4));
+  await page.getByText(/after this recording ends/).waitFor();
+  await click(page,"Close recording");
+  assert.equal(await page.locator("video").getAttribute("src"),null);
+  await click(page,"Cue 02, 12, matched");
+  assert.equal(await page.locator("#finding").textContent(),"12 = 12");
+  assert.equal(await button(page,"All values 5").getAttribute("aria-pressed"),"true");
+});
+
+test("a missing number has no invented time and two identical spans highlight separately",async t=>{
+  const page=await setup(t);
+  await compare(page,"🚲 5 boxes, 5 tickets, 17 carts.","1\n00:00:00,000 --> 00:00:01,500\n🚲 5 boxes, 5 tickets.");
+  await page.getByText("Missing from captions",{exact:true}).first().waitFor();
+  assert.equal(await page.locator("#time").textContent(),"—");
+  await click(page,"All values 3");
+  await click(page,"Previous value");
+  assert.equal(await page.locator("#capContext mark").evaluate(el=>el.previousSibling.textContent),"🚲 5 boxes, ");
+  assert.equal(await page.locator("#refContext mark").evaluate(el=>el.previousSibling.textContent),"🚲 5 boxes, ");
+});
+
+test("small screens have a reachable selector and no side scrolling",async t=>{
+  const page=await setup(t,390);
+  await page.getByRole("combobox").selectOption({index:1});
+  assert.equal(await page.locator("#finding").textContent(),"15% → 50%");
+  for (const width of [320,360,375,390,430,540,565,700,810,811,1024,1280,1440,1920]){
+    await page.setViewportSize({width,height:800});
+    const size=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
+    assert.equal(size[0],size[1],"viewport "+width);
+    assert.equal(await page.locator("#mobileItems").isVisible(),width<=810);
+    assert.equal(await page.locator("#items").isVisible(),width>810);
+    await click(page,"Compare files");
+    assert.equal(await page.locator("#inputDialog").evaluate(d=>d.scrollWidth<=d.clientWidth+1),true,"dialog "+width);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("automated WCAG A and AA checks on the review and dialogs",async t=>{
+  const page=await setup(t);
+  for(const width of [1366,360]){
+    await page.setViewportSize({width,height:844});
+    for(const name of [null,"Compare files","How it works","Export report"]){
+      if(name)await click(page,name);
+      const results=await new AxeBuilder({page}).setLegacyMode(true)
+        .withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
+      const problems=results.violations.map(v=>[v.id,v.nodes.slice(0,2).map(n=>[n.target,n.failureSummary])]);
+      assert.deepEqual(problems,[],width+" "+(name||"review")+" "+JSON.stringify(problems));
+      if(name)await page.keyboard.press("Escape");
+    }
+  }
+});
