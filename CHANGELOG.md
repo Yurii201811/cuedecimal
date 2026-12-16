@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Use “1 flag” in the review progress label when only one number needs attention.
+
 ## [0.1.1] - 2026-12-16
 
 ### Fixed
@@ -23,5 +29,6 @@
 - Run the same comparison from a native command line or a single offline HTML file.
 - Replay a 32-clip speech recognition exercise and inspect results from 419 selected LibriSpeech passages, including false alerts and misses.
 
+[Unreleased]: https://github.com/Yurii201811/cuedecimal/compare/v0.1.1...main
 [0.1.1]: https://github.com/Yurii201811/cuedecimal/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.0

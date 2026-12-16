@@ -100,6 +100,7 @@ test("file picker and WebVTT, then invalid input leaves the last result usable",
   await click(page,"Compare numbers");
   await page.getByText("5 cues · 5 matched · 0 flagged",{exact:true}).first().waitFor();
   assert.equal(await button(page,"Flagged 0").isDisabled(),true);
+  assert.equal(await page.locator("#reviewed").textContent(),"No numeric differences");
   assert.equal(await page.locator("#items button").count(),5);
   await compare(page,"ten bottles","plain text");
   await page.locator("#inputError").waitFor();
@@ -113,6 +114,19 @@ test("file picker and WebVTT, then invalid input leaves the last result usable",
   await page.locator("#inputError").waitFor();
   assert.match(await page.locator("#inputError").textContent(),/UTF-8/);
   assert.equal(await page.locator("#captions").inputValue(),"");
+});
+
+test("review progress uses a singular label for one flag before and after marking it",async t=>{
+  const page=await setup(t,360);
+  const progress=page.locator("#reviewed");
+  await compare(page,"The plan costs $15 a month.",
+    "1\n00:00:00,000 --> 00:00:02,500\nThe plan costs $15 a week.");
+  await page.getByRole("heading",{name:"$15.00/month → $15.00/week"}).waitFor();
+  assert.equal(await progress.textContent(),"0 of 1 flag reviewed");
+  await click(page,"Mark reviewed");
+  assert.equal(await progress.textContent(),"1 of 1 flag reviewed");
+  await click(page,"Reviewed");
+  assert.equal(await progress.textContent(),"0 of 1 flag reviewed");
 });
 
 test("scaled prices and units keep their original spelling and exact exported values",async t=>{

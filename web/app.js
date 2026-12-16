@@ -245,7 +245,7 @@ function showList() {
 function showReview() {
   const row=report.items[index];
   $("reviewed").textContent=report.flagged
-    ? report.items.filter(it=>it.reviewed && isFlag(it)).length+" of "+report.flagged+" flags reviewed"
+    ? report.items.filter(it=>it.reviewed && isFlag(it)).length+" of "+plural(report.flagged,"flag")+" reviewed"
     : "No numeric differences";
   $("markDone").hidden=!isFlag(row);
   $("markDone").setAttribute("aria-pressed",String(row.reviewed));
