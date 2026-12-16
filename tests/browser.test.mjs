@@ -65,6 +65,11 @@ function sounds(seconds) {
 
 test("single HTML opens offline and the JSON equals the native build",async t=>{
   const page=await setup(t);
+  const {version}=JSON.parse(await readFile(new URL("../package.json",import.meta.url),"utf8"));
+  const cli=execFileSync(process.platform==="win32"?"target/debug/cuedecimal.exe":"target/debug/cuedecimal",
+    ["--version"],{encoding:"utf8"}).trim();
+  assert.equal(cli,"cuedecimal "+version);
+  assert.ok((await page.locator("footer").innerText()).includes("CueDecimal "+version+" "));
   assert.match(await page.locator("#explain").textContent(),/100×/);
   const [name,raw]=await exportText(page,"#json");
   assert.equal(name,"CueDecimal-review.json");
