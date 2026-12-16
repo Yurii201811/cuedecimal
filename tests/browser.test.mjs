@@ -193,3 +193,37 @@ test("automated WCAG A and AA checks on the review and dialogs",async t=>{
     }
   }
 });
+
+test("a slow comparison locks the draft, remains cancellable and cannot replace a newer result",async t=>{
+  const page=await setup(t);
+  // Hold only the delivery of real worker results. No timers or CPU throttling.
+  await page.evaluate(()=>{
+    const NativeWorker=window.Worker;
+    window.pendingComparisons=[];
+    window.Worker=class extends NativeWorker {
+      set onmessage(handler) {
+        super.onmessage=e=>window.pendingComparisons.push(()=>handler(e));
+      }
+    };
+  });
+  const caps="1\n00:00:00,000 --> 00:00:01,500\n$5";
+  await compare(page,"$5",caps);
+  await page.waitForFunction(()=>window.pendingComparisons.length===1);
+  const controls=page.locator("#inputDialog :is(textarea,input,button):not([data-close])");
+  assert.ok(await controls.count()>=10);
+  assert.equal(await controls.evaluateAll(elements=>elements.every(el=>el.disabled)),true);
+  assert.equal(await button(page,"Cancel comparison").isEnabled(),true);
+  await page.keyboard.press("Escape");
+  await compare(page,"$20",caps);
+  await page.waitForFunction(()=>window.pendingComparisons.length===2);
+  await page.evaluate(()=>window.pendingComparisons.shift()());
+  assert.equal(await page.locator("#inputDialog").isVisible(),true);
+  assert.equal(await page.locator("#reference").inputValue(),"$20");
+  await page.evaluate(()=>window.pendingComparisons.shift()());
+  await page.locator("#inputDialog").waitFor({state:"hidden"});
+  assert.equal(await page.locator("#sources").textContent(),"1 cue · 0 matched · 1 flagged");
+  await click(page,"Compare files");
+  await click(page,"Edit current inputs");
+  assert.equal(await page.locator("#reference").inputValue(),"$20");
+  assert.equal(await controls.evaluateAll(elements=>elements.every(el=>!el.disabled)),true);
+});

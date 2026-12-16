@@ -107,6 +107,15 @@ fn scale(s: &str) -> Option<i128> {
     })
 }
 
+fn money_scale(s: &str) -> Option<i128> {
+    Some(match s {
+        "k" => 1_000,
+        "m" | "mn" => 1_000_000,
+        "b" | "bn" => 1_000_000_000,
+        _ => return None,
+    })
+}
+
 fn pair(w: &[Word], i: usize) -> Option<(i128, usize)> {
     let n = small(word(w, i))?;
     if n >= 20 {
@@ -298,14 +307,14 @@ struct Amount {
     end: usize,
 }
 
-fn parse(w: &[Word], after_number: bool) -> Parse<Amount> {
+fn parse(w: &[Word], touches_number: bool) -> Parse<Amount> {
     let mut i = 0;
     let sign = |s: &str| match s {
         "-" | "negative" | "minus" => Some(-1),
         "+" | "plus" => Some(1),
         _ => None,
     };
-    let mut polarity = if after_number && word(w, i) == "-" {
+    let mut polarity = if touches_number && word(w, i) == "-" {
         None
     } else {
         sign(word(w, i))
@@ -327,6 +336,20 @@ fn parse(w: &[Word], after_number: bool) -> Parse<Amount> {
     };
     i += len;
     let mut label = "";
+    // "$5m" and "5m USD" mean millions. Without a currency, "5m" is a
+    // measurement. Keep the same upper limit as for spelled-out scales.
+    if let Some(s) = money_scale(word(w, i))
+        && (prefix.is_some() || currency(word(w, i + 1)).is_some())
+    {
+        if scale(word(w, i - 1)).is_some() {
+            return Err("Use just one monetary scale.");
+        }
+        value *= s;
+        if value >= (MAX_INTEGER + 1) * ONE {
+            return Err("Quantity exceeds 15 whole-number digits.");
+        }
+        i += 1;
+    }
     // In "a twenty-five-cent refill", keep the attributive unit with its
     // number. A hyphen followed by a new price ("$2-$5") starts a range.
     if word(w, i) == "-"
@@ -341,9 +364,12 @@ fn parse(w: &[Word], after_number: bool) -> Parse<Amount> {
     }
     // In an English price list "$1 €5", the euro sign belongs to the next
     // number. A trailing marker ("5 EUR") instead qualifies the current one.
-    let possible_prefix = matches!(word(w, i), "$" | "€" | "£" | "usd" | "gbp" | "eur");
-    let suffix = if possible_prefix
-        && (sign(word(w, i + 1)).is_some() || magnitude(&w[i + 1..])?.is_some())
+    // An ISO code in "10 USD plus 5%" closes the first amount. A symbol
+    // in a list such as "$1 €-5" starts the next amount instead.
+    let symbol = matches!(word(w, i), "$" | "€" | "£");
+    let code = matches!(word(w, i), "usd" | "gbp" | "eur");
+    let suffix = if (symbol && sign(word(w, i + 1)).is_some())
+        || ((symbol || code) && magnitude(&w[i + 1..])?.is_some())
     {
         None
     } else {
@@ -445,7 +471,10 @@ pub(super) fn extract(doc: &Document, source: &str) -> Result<Vec<Mention>, Erro
         let parsed = if let Some(date) = calendar::date(&words, i) {
             Some(date)
         } else {
-            parse(&words[i..], last_end == Some(i)).map_err(|message| {
+            // Preserve the minus on a separated value or a new cue. Only an
+            // adjacent hyphen, as in "1-3", acts as a range separator.
+            let touches_number = last_end == Some(i) && words[i - 1].end == start;
+            parse(&words[i..], touches_number).map_err(|message| {
                 let (line, _) = doc.locate(start, words[i].end);
                 Error::new(format!("{source} line {line}: {message}"))
             })?

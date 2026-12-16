@@ -257,9 +257,7 @@ fn visible_text(s: &str) -> String {
         }
     }
     out.push_str(rest);
-    out.replace("&nbsp;", " ")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&amp;", "&")
+    // Decode once, after removing markup. Escaped text stays visible, and
+    // numeric character references never appear as extra quantities.
+    html_escape::decode_html_entities(&out).replace('\u{a0}', " ")
 }

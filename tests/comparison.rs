@@ -330,3 +330,74 @@ fn context_stays_on_its_source_lines() {
     );
     assert_eq!(r.items[1].caption.as_ref().unwrap().context_offset, 4);
 }
+
+#[test]
+fn consecutive_values_preserve_a_separate_negative_sign() {
+    let s = "1\n00:00:00,000 --> 00:00:01,500\n5%\n\n2\n00:00:01,500 --> 00:00:04,200\n10%";
+    let r = compare("5%\n-10%", s).unwrap();
+    assert_eq!(r.flagged, 1);
+    assert!(r.items[1].detail.contains("sign"));
+    assert_eq!(run("5% -10%", "5%, then minus 10%").matched, 2);
+    assert_eq!(run("1-3", "1 to 3").matched, 2);
+    assert_eq!(run("5%, -10%", "5% -10%").matched, 2);
+}
+
+#[test]
+fn named_months_do_not_hide_quantity_or_price_changes() {
+    for (script, caps) in [
+        ("In May 25 cents per unit", "In May 25 dollars per unit"),
+        ("In March 5 percent off", "In March 5 dollars off"),
+        ("In July five kilograms", "In July five grams"),
+        ("In June 5-year bonds", "In June 5-day bonds"),
+    ] {
+        assert!(run(script, caps).flagged > 0, "{script} / {caps}");
+    }
+}
+
+#[test]
+fn iso_currency_code_keeps_its_amount_before_conjunctions() {
+    let r = run("Pay 10 USD plus 5% tax", "Pay 10 USD plus 5 dollars tax");
+    assert_eq!(r.flagged, 1);
+    assert_eq!(r.items[0].script.as_ref().unwrap().unit, "USD");
+    assert_eq!(r.items[1].script.as_ref().unwrap().unit, "%");
+    let r = run("5 EUR minus 2 GBP", "€5 minus £2");
+    assert_eq!((r.matched, r.flagged), (2, 0));
+}
+
+#[test]
+fn abbreviated_cash_scales_are_significant() {
+    for (price, full) in [
+        ("$5K", "$5000"),
+        ("$5M", "$5000000"),
+        ("€1.2m", "1200000 euros"),
+        ("£3bn", "3 billion pounds"),
+        ("5k USD", "5000 dollars"),
+    ] {
+        let r = run(price, full);
+        assert_eq!((r.matched, r.flagged), (1, 0), "{price}/{full}");
+    }
+    assert_eq!(run("$5M", "$5").flagged, 1);
+    assert_eq!(run("$5K", "$5").flagged, 1);
+    equivalent("5m", "five meters", "5", "m");
+}
+
+#[test]
+fn subtitle_character_references_are_decoded_exactly_once() {
+    let vtt = |s: &str| format!("WEBVTT\n\n00:01.000 --> 00:04.000\n{s}");
+    for (a, b) in [
+        ("25 cents", "25&cent;"),
+        ("$3", "&dollar;&#51;"),
+        ("50%", "50&#37;"),
+        ("-5", "&minus;5"),
+        ("€12", "&euro;&#x31;2"),
+        ("£8", "&pound;8"),
+    ] {
+        let r = compare(a, &vtt(b)).unwrap();
+        assert_eq!((r.matched, r.flagged), (1, 0), "{a}/{b}");
+    }
+    assert_eq!(compare("25", &vtt("25&cent;")).unwrap().flagged, 1);
+    assert_eq!(
+        compare("25 cents", &vtt("25&amp;cent;")).unwrap().flagged,
+        1
+    );
+}

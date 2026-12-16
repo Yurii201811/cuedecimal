@@ -36,21 +36,35 @@ function fail(id,message) {
   $(id).hidden = !message;
 }
 
+function setChecking(busy) {
+  const dialog=$("inputDialog");
+  dialog.setAttribute("aria-busy",String(busy));
+  for (const control of dialog.querySelectorAll("textarea, input, button:not([data-close])")) {
+    control.disabled=busy;
+  }
+  $("compareButton").disabled=busy;
+  $("runCheck").disabled=busy || reading.size>0;
+  $("runCheck").firstChild.textContent=busy ? "Checking…" : "Compare numbers";
+}
+
 function engine(inputs,isExample=false) {
-  const problem = $("inputDialog").open ? "inputError":"globalError";
+  const fromDialog = $("inputDialog").open;
+  const problem = fromDialog ? "inputError":"globalError";
   stopWorker();
   fail(problem,"");
   if (!inputs.reference.trim() || !inputs.captions.trim()) {
     fail(problem,"Provide both a script and timed captions.");
     return;
   }
-  $("runCheck").disabled = true;
-  $("runCheck").firstChild.textContent = "Checking…";
-  $("compareButton").disabled = true;
+  setChecking(true);
   const url = URL.createObjectURL(new Blob([workerSource], {type:"text/javascript"}));
   try {
-    worker = new Worker(url);
-    worker.onmessage = ({ data }) => {
+    const job = new Worker(url);
+    worker = job;
+    // A cancel can close the dialog just before its queued close event.
+    const isCurrent = () => worker===job && (!fromDialog || $("inputDialog").open);
+    job.onmessage = ({ data }) => {
+      if (!isCurrent()) return;
       stopWorker();
       if (data.error) return fail(problem,data.error);
       closeMedia();
@@ -69,12 +83,13 @@ function engine(inputs,isExample=false) {
       setActive(index);
       $("updates").textContent = $("sources").textContent;
     };
-    worker.onerror = event => {
+    job.onerror = event => {
       event.preventDefault();
+      if (!isCurrent()) return;
       stopWorker();
       fail(problem,"The offline engine could not start. Use a current browser with JavaScript, WebAssembly and local workers enabled.");
     };
-    worker.postMessage(inputs);
+    job.postMessage(inputs);
   } catch {
     stopWorker();
     fail(problem,"This browser could not start the offline engine. Check whether local workers are enabled.");
@@ -84,8 +99,7 @@ function engine(inputs,isExample=false) {
 function stopWorker() {
   worker?.terminate();
   worker = null;
-  $("runCheck").firstChild.textContent = "Compare numbers";
-  $("runCheck").disabled = $("compareButton").disabled = false;
+  setChecking(false);
 }
 
 // Always use text nodes for file contents, names, and editor notes.
@@ -405,6 +419,7 @@ $("runCheck").onclick=()=>{
   engine(input,isSample);
 };
 $("inputDialog").addEventListener("close",()=>{
+  if ($("inputDialog").open) return;
   stopWorker();
   changeInputs(null);
 });

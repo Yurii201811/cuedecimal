@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {
     "build": "cargo build --locked --release --lib --target wasm32-unknown-unknown && node tools/build.mjs",
+    "pretest": "cargo build --locked",
     "test": "node --test --test-timeout=60000 tests/*.test.mjs"
   },
   "devDependencies": {

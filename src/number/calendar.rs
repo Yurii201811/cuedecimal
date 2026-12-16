@@ -72,10 +72,21 @@ fn day(w: &[Word]) -> Option<(i128, usize)> {
     pair(w, 0).filter(|(d, _)| (1..=31).contains(d))
 }
 
+fn explicit_quantity(tail: &[Word], end: usize) -> bool {
+    let at = end + usize::from(word(tail, end) == "-");
+    let next = word(tail, at);
+    unit(tail, at).is_some()
+        || currency(next).is_some()
+        || minor(next).is_some()
+        || super::scale(next).is_some()
+        || next == "hundred"
+        || (super::money_scale(next).is_some() && currency(word(tail, at + 1)).is_some())
+}
+
 fn day_in_month(w: &[Word], i: usize) -> Option<Amount> {
     let tail = &w[i..];
     let (d, end) = day(tail)?;
-    if super::scale(word(tail, end)).is_some() || word(tail, end) == "hundred" {
+    if explicit_quantity(tail, end) {
         return None;
     }
     let before = i.checked_sub(1).and_then(|j| {
@@ -144,13 +155,7 @@ fn year(w: &[Word], i: usize) -> Option<Amount> {
         }
         _ => pair(tail, 1).filter(|(n, _)| *n >= 10)?,
     };
-    let next = word(tail, end);
-    if unit(tail, end).is_some()
-        || currency(next).is_some()
-        || minor(next).is_some()
-        || super::scale(next).is_some()
-        || next == "hundred"
-    {
+    if explicit_quantity(tail, end) {
         return None;
     }
     Some(Amount {
