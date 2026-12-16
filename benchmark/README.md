@@ -22,7 +22,9 @@ cargo build --locked
 python3 benchmark/evaluate.py --check
 ```
 
-The first Cargo build may download dependencies. Once the binary exists, scoring works offline. Use `--binary path/to/cuedecimal` for a different build. Add `--json` for the caption text, reference judgement, reason, per-file results and word edit counts. The [CPU notebook](replay.ipynb) walks through the two methods in a local checkout or a Colab CPU runtime. It tells you whether it also executed Rust.
+The first Cargo build may download dependencies. Once the binary exists, scoring works offline. Use `--binary path/to/cuedecimal` for a different build. Add `--json` for the caption text, reference judgement, reason, per-file results and word edit counts.
+
+The [CPU notebook](replay.ipynb) walks through both methods and the [419 selected audiobook passages](librispeech/). Use Python 3.11 or newer in Jupyter or a Colab CPU runtime. The notebook lets you compare false alerts before and after a parser change and count missed unit changes separately from omissions. The final cell tells you whether it also executed Rust on the 32 synthetic pairs.
 
 ## Results on the saved captions
 
@@ -50,7 +52,9 @@ Each script and SRT file is **one example**. A positive means a numeric discrepa
 
 [Saved predictions](predictions.tsv) contain the ordered item statuses from the v0.1.0 CLI. Each row carries a SHA-256 digest over the UTF-8 script plus a final LF, a zero byte, then the exact SRT bytes. A changed input needs fresh review. The scorer rejects incomplete sets and reports CLI input errors separately from findings.
 
-`--check` is for CI. It exits 0 if the live statuses match the snapshot and all file-level decisions agree with the labels, 1 for a mismatch and 2 if evaluation could not finish. In regular reporting mode an evaluation can finish successfully even when predictions are wrong. To test the scorer itself, run `python3 -m unittest discover -s benchmark`.
+`--check` is for CI. It exits 0 if the live statuses match the snapshot and all file-level decisions agree with the labels, 1 for a mismatch and 2 if evaluation could not finish. In regular reporting mode an evaluation can finish successfully even when predictions are wrong. Both speech tests check the CLI schema, item statuses, integer totals and exit code before scoring. A synthetic reference without a supported number stops the exercise.
+
+To test both scorers and replay the notebook cells, run `python3 -m unittest discover -s benchmark` with Python 3.11 or newer. The tests use a temporary directory and the Python standard library.
 
 ## Regenerate speech separately
 

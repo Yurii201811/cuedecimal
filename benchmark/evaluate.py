@@ -11,10 +11,14 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+if __package__:
+    from .librispeech.score import STATUSES, checked_statuses
+else:
+    from librispeech.score import STATUSES, checked_statuses
+
 HERE = Path(__file__).resolve().parent
 DEFAULT_BINARY = HERE.parent / "target" / "debug" / ("cuedecimal.exe" if sys.platform == "win32" else "cuedecimal")
 CONDITIONS = ("us_155", "gb_195")
-STATUSES = {"match", "changed", "unit_changed", "missing", "extra"}
 
 
 def table(filename: str, *keys: str) -> dict:
@@ -59,15 +63,9 @@ def predict(binary: Path, script: Path, captions: Path) -> list[str]:
         [binary, "--json", script, captions], capture_output=True,
         encoding="utf-8", timeout=15, check=False,
     )
-    if run.returncode not in (0, 1):
-        raise ValueError(f"{captions.name}: CLI exit {run.returncode}. {run.stderr.strip()}")
-    report = json.loads(run.stdout)
-    statuses = [item["status"] for item in report["items"]]
-    marked = len(statuses) - statuses.count("match")
-    if (report["schema_version"] != 1 or not statuses or not set(statuses) <= STATUSES
-            or report["flagged"] != marked or report["matched"] != len(statuses) - marked
-            or run.returncode != int(marked > 0)):
-        raise ValueError(f"{captions.name}: inconsistent CLI report or exit code")
+    statuses = checked_statuses(run, captions.name)
+    if statuses is None:
+        raise ValueError(f"{captions.name}: no supported reference number")
     return statuses
 
 
@@ -94,7 +92,7 @@ def evaluate(binary: Path | None) -> list[dict]:
             recorded = saved[key]["statuses"].split(",")
             if digest != saved[key]["pair_sha256"]:
                 raise ValueError(f"{key}: script or transcript changed. Relabel new inputs separately.")
-            if label not in {"yes", "no"} or not set(recorded) <= STATUSES:
+            if label not in {"yes", "no"} or not set(recorded).issubset(STATUSES):
                 raise ValueError(f"{key}: invalid label or saved statuses")
 
             text = caption_text(data)

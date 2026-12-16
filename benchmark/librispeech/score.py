@@ -74,14 +74,14 @@ def score(rows: Rows, field: str = "prediction") -> dict[str, int]:
     }
 
 
-def prediction(run: subprocess.CompletedProcess, key: str) -> str:
+def checked_statuses(run: subprocess.CompletedProcess, key: str) -> list[str] | None:
     """Only the CLI's specific unsupported-reference error is a valid abstention."""
     try:
         report = json.loads(run.stderr if run.returncode == 2 else run.stdout)
     except ValueError:
         raise ValueError(f"Invalid CLI JSON at {key}") from None
     if run.returncode == 2 and report == {"error": NO_NUMBERS} and not run.stdout:
-        return "invalid"
+        return None
     if run.returncode not in (0, 1) or run.stderr or not isinstance(report, dict) or "error" in report:
         raise ValueError(f"Unexpected CLI failure at {key}")
 
@@ -92,14 +92,22 @@ def prediction(run: subprocess.CompletedProcess, key: str) -> str:
             or not isinstance(items, list) or not items
             or any(not isinstance(item, dict) or item.get("status") not in STATUSES for item in items)):
         raise ValueError(f"Invalid report at {key}")
-    statuses = Counter(item["status"] for item in items)
+    ordered = [item["status"] for item in items]
+    statuses = Counter(ordered)
     flagged = len(items) - statuses["match"]
     if (report["matched"] != statuses["match"] or report["flagged"] != flagged
             or report["script_values"] != len(items) - statuses["extra"]
             or report["caption_values"] != len(items) - statuses["missing"]
             or run.returncode != int(flagged > 0)):
         raise ValueError(f"Inconsistent report at {key}")
-    return "review" if flagged else "match"
+    return ordered
+
+
+def prediction(run: subprocess.CompletedProcess, key: str) -> str:
+    statuses = checked_statuses(run, key)
+    if statuses is None:
+        return "invalid"
+    return "review" if any(status != "match" for status in statuses) else "match"
 
 
 def verify(rows: Rows, recording: Path, binary: Path, field: str, *, compare: bool = False) -> Rows:

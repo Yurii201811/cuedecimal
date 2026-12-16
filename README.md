@@ -62,7 +62,7 @@ In a [32-clip synthetic exercise](benchmark/README.md), Whisper wrote **50 pound
 
 A [separate set of 225 read passages](benchmark/librispeech/README.md) was harder. The frozen parser flagged **19 of 27** labelled discrepancies, missed **8** and produced **24** false alerts. Three labels were uncertain. A coding assistant assigned the labels before seeing the predictions. They have no independent human review. The counts describe these samples only.
 
-[Replay the saved results](benchmark/replay.ipynb) or [inspect the decisions](benchmark/librispeech/test-other.tsv). The application itself uses deterministic rules.
+**Six of the eight misses involved changed units.** [Run the CPU notebook](benchmark/replay.ipynb) to compare the first and revised parsers, then explore those misses by reason. You can also [inspect the 225 decisions](benchmark/librispeech/test-other.tsv) or [compare another build](benchmark/librispeech/README.md#compare-a-candidate-cli). The application itself uses deterministic rules.
 
 ## Related tools
 

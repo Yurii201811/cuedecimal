@@ -54,7 +54,9 @@ class EvaluationTests(TestCase):
 
     def test_exit_status_one_is_a_finding_and_two_stops_scoring(self):
         report = json.dumps({
-            "schema_version": 1, "matched": 0, "flagged": 1, "items": [{"status": "missing"}]
+            "schema_version": 1, "cues": 1, "end_ms": 1500,
+            "script_values": 1, "caption_values": 0,
+            "matched": 0, "flagged": 1, "items": [{"status": "missing"}],
         })
         with patch("evaluate.subprocess.run") as run:
             run.return_value = subprocess.CompletedProcess([], 1, report, "")
@@ -63,6 +65,25 @@ class EvaluationTests(TestCase):
                 run.return_value = subprocess.CompletedProcess([], code, report, "")
                 with self.assertRaises(ValueError):
                     evaluate.predict(Path(), Path(), Path())
+
+    def test_partial_and_contradictory_reports_cannot_pass_as_matches(self):
+        valid = {
+            "schema_version": 1, "cues": 1, "end_ms": 1500,
+            "script_values": 1, "caption_values": 1,
+            "matched": 1, "flagged": 0, "items": [{"status": "match"}],
+        }
+        with patch("evaluate.subprocess.run") as run:
+            for edit in ({"schema_version": True}, {"matched": True}, {"flagged": 0.0},
+                         {"script_values": 2}, {"caption_values": 12}, {"cues": 0},
+                         {"error": "other"}, {"items": [{"status": "changed"}]}):
+                run.return_value = subprocess.CompletedProcess([], 0, json.dumps(valid | edit), "")
+                with self.subTest(edit=edit), self.assertRaises(ValueError):
+                    evaluate.predict(Path(), Path(), Path("sample.srt"))
+
+    def test_synthetic_inputs_must_all_be_scorable(self):
+        with (patch("evaluate.subprocess.run"), patch("evaluate.checked_statuses", return_value=None),
+              self.assertRaisesRegex(ValueError, "no supported reference")):
+            evaluate.predict(Path(), Path(), Path("sample.srt"))
 
     def test_check_rejects_changed_status_even_if_pair_decision_is_still_correct(self):
         rows = evaluate.evaluate(None)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare a local CLI against the saved audiobook decisions with `--compare`. The report separates fixes, regressions and unscored inputs and rejects inconsistent CLI output.
+- Explore all 419 selected passages in the CPU notebook. Compare both development runs and break down the separate evaluation by reason.
 - Keep attached scales and units in phrases such as “two-million-dollar”, “five-hundred-meter” and “five-percentage-point”. Earlier builds could clear a change because they only compared the first number.
 - Recognize hours written as `3h`, keep a separate negative sign and read both endpoints in `5-to-10`.
 - Group long prices in the browser without rounding the underlying decimal text. A saved review with changed findings will need to be checked again.
