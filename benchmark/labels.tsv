@@ -1,0 +1,33 @@
+condition	id	discrepancy	reason
+us_155	coffee	no	25 cents equals $0.25. The noun changed.
+gb_195	coffee	no	25 cents equals $0.25 despite errors in the surrounding words.
+us_155	tickets	no	$13.00 and $13 are the same price.
+gb_195	tickets	no	The number and currency remain $13 despite the opening words.
+us_155	shipping	yes	The price is $5 instead of $5.09. The nine cents are missing.
+gb_195	shipping	yes	$5.00 is nine cents short of $5.09.
+us_155	bottles	no	The count is still 14. The destination word changed.
+gb_195	bottles	no	The count is still 14.
+us_155	growth	no	2.5% and 2.5 percent are equivalent.
+gb_195	growth	no	2.5% and 2.5 percent are equivalent.
+us_155	winter	no	The minus sign is spoken as a word and the magnitude is 12 degrees.
+gb_195	winter	no	Minus 12 degrees is unchanged.
+us_155	capacity	no	The comma groups thousands in 2,500. The subject word changed.
+gb_195	capacity	no	The caption still contains 2,500 packages even though the subject changed.
+us_155	weight	no	1.5 kg means 1.5 kilograms.
+gb_195	weight	no	The weight is 1.5 kilograms despite the changed noun.
+us_155	margin	yes	The word free replaces three. The number of percentage points is missing.
+gb_195	margin	no	The caption keeps 3 percentage points despite changing by to my.
+us_155	discount	no	15% preserves the discount and second is unchanged.
+gb_195	discount	no	15% preserves the discount. The opening verb changed.
+us_155	market	yes	The caption says 5 euros instead of 85 euros.
+gb_195	market	yes	The amount falls from 85 euros to 5 euros.
+us_155	schedule	no	45 minutes survives even though the start of the sentence is garbled.
+gb_195	schedule	no	The duration is still 45 minutes.
+us_155	split	no	The year is still 2027 despite the tense change.
+gb_195	split	yes	The year changes from 2027 to 2021.
+us_155	postage	yes	The caption gives 50 pounds instead of 50 pence. The same digits denote 100 times the price.
+gb_195	postage	no	50p means 50 pence in this postage example.
+us_155	rates	no	Both prices are unchanged in order, $90 then $19.
+gb_195	rates	yes	The sequence $90 then $19 becomes $80 then $80. Both prices change.
+us_155	batch	no	Both counts are present in order, 60 then 16.
+gb_195	batch	no	The counts 60 and 16 occur in order across two cues.

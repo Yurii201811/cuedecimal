@@ -1,0 +1,4 @@
+1
+00:00:00,000 --> 00:00:03,360
+ but weekly rate fell from $90 to $19.
+
