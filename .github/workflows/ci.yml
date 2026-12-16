@@ -1,0 +1,104 @@
+name: Verify CueDecimal
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+  PYTHONUTF8: "1"
+
+jobs:
+  cli:
+    name: CLI on ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: ubuntu-22.04-arm
+            target: linux-arm64
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Package, unpack and run the actual executable
+        run: python tools/package.py --expect-target ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  review:
+    name: Browser, code checks and speech evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check Rust and the source package
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --lib --target wasm32-unknown-unknown --locked -- -D warnings
+          cargo package --locked
+      - name: Build the offline app, then check a second build
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npx playwright install --with-deps --only-shell chromium
+          npm run build
+          cp dist/SHA256SUMS.txt "$RUNNER_TEMP/first-build.txt"
+          npm run build
+          (cd dist && sha256sum -c "$RUNNER_TEMP/first-build.txt")
+      - name: Test offline access, playback, accessibility and native parity
+        run: npm test
+      - name: Replay the saved speech comparisons
+        run: |
+          python -m unittest discover -s benchmark
+          python benchmark/evaluate.py --check
+          python benchmark/librispeech/score.py
+          python benchmark/librispeech/score.py --split test-clean --initial
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser
+          path: |
+            dist/CueDecimal.html
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
