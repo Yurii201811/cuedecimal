@@ -1,15 +1,32 @@
 // Package a single portable HTML file with no runtime network dependencies.
 import {readFile, mkdir, writeFile} from "node:fs/promises";
+import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
-import {resolve} from "node:path";
+import {dirname,resolve} from "node:path";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const load=path=>readFile(resolve(root,path),"utf8");
 const binary=async path=>(await readFile(resolve(root,path))).toString("base64");
 const {version}=JSON.parse(await load("package.json"));
 if (!(await load("Cargo.toml")).includes(`version = "${version}"`)) throw Error("Versions differ");
-const moduleBytes=await binary("target/wasm32-unknown-unknown/release/cuedecimal.wasm");
+// Panic locations in compiled dependencies can otherwise include the
+// builder's home directory. Rust flags are separated by ASCII unit separators
+// so a checkout or a Cargo cache with spaces works without shell quoting.
+const wasmTarget="wasm32-unknown-unknown";
+const metadata=JSON.parse(execFileSync("cargo",
+  ["metadata","--locked","--format-version","1","--filter-platform",wasmTarget],
+  {cwd:root,encoding:"utf8"}));
+const mappings=metadata.packages.map(p=>[dirname(p.manifest_path),"/source/"+p.name+"-"+p.version]);
+const flags=process.env.CARGO_ENCODED_RUSTFLAGS?.split("\x1f")
+  ?? (process.env.RUSTFLAGS??"").split(/\s+/).filter(Boolean);
+for (const [from,to] of mappings) flags.push("--remap-path-prefix="+from+"="+to);
+execFileSync("cargo",["build","--locked","--release","--lib","--target",wasmTarget],{
+  cwd:root,stdio:"inherit",env:{...process.env,CARGO_ENCODED_RUSTFLAGS:flags.join("\x1f")}
+});
+const wasm=await readFile(resolve(metadata.target_directory,wasmTarget,"release","cuedecimal.wasm"));
+if (mappings.some(([from])=>wasm.includes(from))) throw Error("A build path remains in the WebAssembly module");
+const moduleBytes=wasm.toString("base64");
 const worker=(await load("web/worker.js")).replace("{{wasm}}",()=>moduleBytes);
 const defaults={reference:await load("examples/launch.txt"),captions:await load("examples/launch.srt")};
 const restore=await load("web/restore.js");

@@ -84,7 +84,7 @@ jobs:
           npx playwright install --with-deps --only-shell chromium
           npm run build
           cp dist/SHA256SUMS.txt "$RUNNER_TEMP/first-build.txt"
-          npm run build
+          CARGO_TARGET_DIR="$RUNNER_TEMP/second build" npm run build
           (cd dist && sha256sum -c "$RUNNER_TEMP/first-build.txt")
       - name: Test offline access, playback, accessibility and native parity
         run: npm test

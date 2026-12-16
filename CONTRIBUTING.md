@@ -44,6 +44,8 @@ npm run build
 npm test
 ```
 
+The web build maps Rust source directories to stable names before compiling. It checks the module for remaining package paths. CI builds twice with separate target directories and compares the HTML digests. To verify your download, compare its SHA-256 with the entry for `CueDecimal.html` in `SHA256SUMS.txt` on the release page.
+
 ## Prepare a change
 
 Describe the reader-visible behavior, the example that exercises it, the checks you ran and anything they leave unresolved. Keep the Rust lockfile and third-party notices aligned with dependency changes. The [verification workflow](.github/workflows/ci.yml) builds a CLI ZIP for each supported platform, unpacks the executable and runs the included cases. To repeat the packaging check locally, use Python 3.11 or newer.
