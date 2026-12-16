@@ -3,6 +3,7 @@
 
 use crate::captions::{BREAK, Document};
 use crate::{Error, Mention};
+mod calendar;
 
 const ONE: i128 = 1_000_000;
 const MAX_INTEGER: i128 = 999_999_999_999_999;
@@ -127,7 +128,7 @@ fn group(w: &[Word], i: usize) -> Option<(i128, usize)> {
     } else {
         pair(w, i)?
     };
-    if word(w, at) != "hundred" || !(1..=9).contains(&n) {
+    if word(w, at) != "hundred" || !(1..=99).contains(&n) {
         return Some((n, at));
     }
     let next = at + 1 + usize::from(word(w, at + 1) == "and");
@@ -277,6 +278,9 @@ fn unit(w: &[Word], i: usize) -> Option<(&'static str, usize)> {
             "centimeter" | "centimeters" | "centimetre" | "centimetres" | "cm" => "cm",
             "millimeter" | "millimeters" | "millimetre" | "millimetres" | "mm" => "mm",
             "mile" | "miles" | "mi" => "mi",
+            "foot" | "feet" | "ft" => "ft",
+            "yard" | "yards" | "yd" => "yd",
+            "inch" | "inches" => "in",
             "degree" | "degrees" | "°" => match word(w, i + 1) {
                 "c" | "celsius" => return Some(("°C", 2)),
                 "f" | "fahrenheit" => return Some(("°F", 2)),
@@ -323,6 +327,18 @@ fn parse(w: &[Word], after_number: bool) -> Parse<Amount> {
     };
     i += len;
     let mut label = "";
+    // In "a twenty-five-cent refill", keep the attributive unit with its
+    // number. A hyphen followed by a new price ("$2-$5") starts a range.
+    if word(w, i) == "-"
+        && (minor(word(w, i + 1)).is_some()
+            || matches!(
+                word(w, i + 1),
+                "dollar" | "dollars" | "pound" | "pounds" | "euro" | "euros"
+            )
+            || unit(w, i + 1).is_some())
+    {
+        i += 1;
+    }
     // In an English price list "$1 €5", the euro sign belongs to the next
     // number. A trailing marker ("5 EUR") instead qualifies the current one.
     let possible_prefix = matches!(word(w, i), "$" | "€" | "£" | "usd" | "gbp" | "eur");
@@ -426,10 +442,14 @@ pub(super) fn extract(doc: &Document, source: &str) -> Result<Vec<Mention>, Erro
     let mut last_end = None;
     while i < words.len() {
         let start = words[i].start;
-        let parsed = parse(&words[i..], last_end == Some(i)).map_err(|message| {
-            let (line, _) = doc.locate(start, words[i].end);
-            Error::new(format!("{source} line {line}: {message}"))
-        })?;
+        let parsed = if let Some(date) = calendar::date(&words, i) {
+            Some(date)
+        } else {
+            parse(&words[i..], last_end == Some(i)).map_err(|message| {
+                let (line, _) = doc.locate(start, words[i].end);
+                Error::new(format!("{source} line {line}: {message}"))
+            })?
+        };
         if let Some(amount) = parsed {
             if results.len() >= MAX_ITEMS {
                 return Err(Error::new(

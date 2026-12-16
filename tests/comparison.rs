@@ -264,3 +264,69 @@ fn adjacent_amounts_have_their_own_currency() {
     assert_eq!(run("5 items, six dollars", "5 $6").matched, 2);
     assert_eq!(run("one dollar, two dollars", "$1 $2").matched, 2);
 }
+
+#[test]
+fn dates_require_calendar_context() {
+    equivalent("in nineteen ninety-nine", "in 1999", "1999", "");
+    equivalent("during eighteen oh five", "during 1805", "1805", "");
+    equivalent("by twenty twenty-seven", "by 2027", "2027", "");
+    equivalent(
+        "the year nineteen hundred and ten",
+        "the year 1910",
+        "1910",
+        "",
+    );
+    equivalent("July the third", "3rd of July", "3", "July");
+    equivalent("March twenty-second", "March 22nd", "22", "March");
+    equivalent("the thirty-first of January", "31 January", "31", "January");
+    equivalent("on the sixth of April", "April 6", "6", "April");
+    let r = run(
+        "on August twenty seventh eighteen thirty seven",
+        "on August 27, 1837",
+    );
+    assert_eq!((r.matched, r.flagged), (2, 0));
+    let r = run("The twelfth of May eighteen fifty six", "May 12, 1857");
+    assert_eq!((r.matched, r.flagged), (1, 1));
+    assert_eq!(
+        run("July 12", "August 12").items[0].status,
+        Finding::UnitChanged
+    );
+    assert_eq!(run("In twenty seven years", "in 27 years").matched, 1);
+    assert_eq!(run("nineteen twenty", "19, then 20").matched, 2);
+    assert_eq!(run("after nineteen twenty dollars", "19 or $20").matched, 2);
+    assert_eq!(run("during nineteen, thirty", "19 and 30").matched, 2);
+}
+
+#[test]
+fn attributive_units_keep_the_dimension() {
+    equivalent("seven-year lease", "lease for 7 years", "7", "years");
+    equivalent("a ten-inch tablet", "10 inches", "10", "in");
+    equivalent("a one-hour wait", "1 hr", "1", "h");
+    assert_eq!(run("60-minute meeting", "60-second meeting").flagged, 1);
+}
+
+#[test]
+fn money_compounds_and_ambiguous_date_context() {
+    equivalent("a twenty-five-cent refill", "a $0.25 refill", "0.25", "USD");
+    equivalent("a two-dollar fee", "a fee of two dollars", "2", "USD");
+    equivalent("twelve hundred people", "1,200 people", "1200", "");
+    equivalent(
+        "In May ten thousand orders",
+        "In May 10,000 orders",
+        "10000",
+        "",
+    );
+    let r = run("May sixteen nineteen ninety", "May 16, 1990");
+    assert_eq!((r.matched, r.flagged), (2, 0));
+}
+
+#[test]
+fn context_stays_on_its_source_lines() {
+    let r=compare("Pay $4 today.\nPay $4 tomorrow.","1\n00:00:00,000 --> 00:00:03,000\nPay $4 today.\n\n2\n00:00:03,100 --> 00:00:06,000\nPay $4 tomorrow.").unwrap();
+    assert_eq!(r.items[0].script.as_ref().unwrap().context, "Pay $4 today.");
+    assert_eq!(
+        r.items[1].caption.as_ref().unwrap().context,
+        "Pay $4 tomorrow."
+    );
+    assert_eq!(r.items[1].caption.as_ref().unwrap().context_offset, 4);
+}
