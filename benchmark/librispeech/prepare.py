@@ -89,7 +89,7 @@ def main() -> None:
     print(f"{len(chosen)} selected references, {len({k.split('-')[0] for k in chosen})} readers", flush=True)
     args.out.mkdir(parents=True, exist_ok=False)
     for key, text in chosen.items():
-        (args.out / f"{key}.txt").write_text(text + "\n", encoding="utf-8")
+        (args.out / f"{key}.txt").write_text(text + "\n", encoding="utf-8", newline="\n")
     if args.model:
         transcribe(args.archive, args.model, args.out, set(chosen))
         print("Complete")

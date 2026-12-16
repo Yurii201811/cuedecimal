@@ -32,7 +32,7 @@ python3 benchmark/evaluate.py --check
 python3 benchmark/librispeech/score.py
 ```
 
-The final command recounts the published read-speech decisions. [Reproducing the transcriptions](benchmark/librispeech/README.md#reproduce-with-the-original-inputs) is a separate, optional test. Explain any changed predictions. Do not relabel recordings to make a check pass.
+The final command recounts the published read-speech decisions. [Reproducing the transcriptions](benchmark/librispeech/README.md#reproduce-with-the-original-inputs) is a separate, optional test. If you already have the frozen inputs, [compare your CLI](benchmark/librispeech/README.md#compare-a-candidate-cli) and explain the changed clip IDs. Do not relabel recordings to make a check pass.
 
 ## Change the browser app
 

@@ -17,7 +17,7 @@ Each row counts whole passages. One or more flagged values sends a passage to re
 **The separate evaluation found 19 of 27 labelled discrepancies.** Of the 43 alerts with a clear label, 19 warranted review. The other 24 would cost an editor time. Three further passages have ambiguous labels. For those three the parser returned one match and declined two inputs.
 
 - **What improved.** In the first set the recognizer often writes a four-digit year where the reference spells it out. Date context and hyphenated measurements reduced false alerts on those same passages. This is a development result.
-- **What escaped.** In the second set some historical monetary units and unfamiliar units of measure were replaced with similar-sounding words. Matching the number alone missed them. Expressions such as a fortnight or an hour may also carry an implicit quantity.
+- **What escaped.** Six of the eight misses in the second set were labelled `changed_unit`. Some historical monetary units and unfamiliar units of measure were replaced with similar-sounding words. Matching the number alone missed them. Expressions such as a fortnight or an hour may also carry an implicit quantity.
 - **What over-triggered.** Roman numerals, ordinals, times and some pronouns were represented differently. A review flag means an editor should listen. It does not mean that the transcript is wrong.
 - **Unscored** counts clear labels for which there was no supported reference number. Two first-set references had vague hundreds. **Uncertain** takes precedence when the reference judgement itself is ambiguous.
 
@@ -32,7 +32,7 @@ python3 benchmark/librispeech/score.py
 python3 benchmark/librispeech/score.py --split test-clean --initial
 ```
 
-The [test-clean](test-clean.tsv) and [test-other](test-other.tsv) tables contain the original clip IDs, a reference label, a short reason code, a file-level prediction and a SHA-256 digest. The development table also records the first prediction. The scorer checks the original label digests and reader counts. An unscorable input is recorded as `invalid` and never counted as a correct match.
+The [test-clean](test-clean.tsv) and [test-other](test-other.tsv) tables contain the original clip IDs, a reference label, a short reason code, a file-level prediction and a SHA-256 digest. The development table also records the first prediction. The scorer checks the original label digests and reader counts. A separate digest pins the recorded predictions and input hashes to their clip IDs. An unscorable input is recorded as `invalid` and never counted as a correct match.
 
 ## Reproduce with the original inputs
 
@@ -51,6 +51,23 @@ done
 ```
 
 Omit `--model` to extract just the selected reference lines. To replay the first parser, build [549e27e](https://github.com/Yurii201811/cuedecimal/tree/549e27e85d863a8164541c4e147280985dfb81aa) separately and pass `--initial --split test-clean --binary /path/to/first/cuedecimal` with the same `--recording` directory to the current scoring script.
+
+### Compare a candidate CLI
+
+Use the same local TXT and SRT files to check a parser change. This step runs only the native CLI. It does not repeat transcription.
+
+```bash
+python3 benchmark/librispeech/score.py --split test-other \
+  --recording "$DATA/recordings/test-other" --compare --binary /path/to/cuedecimal
+```
+
+Omit `--binary` to use the local debug build (`cuedecimal.exe` on Windows). Add `--initial` on `test-clean` to compare with the first parser. Without `--compare`, verification stops at the first changed decision.
+
+The JSON report includes both scorecards and a breakdown of labelled discrepancies by reason. Each changed clip appears once under `changes`, with its ID, label, reason and both decisions. It contains no transcript text. A fix corrects a wrong decision. A recovered clip is now correct after an earlier abstention. A new wrong decision counts as a regression even if other fixes offset it. Uncertain labels always stay separate.
+
+- Exit 0 means no new wrong decisions or abstentions on clear labels. Existing misses may remain.
+- Exit 1 means at least one regression or newly invalid reference. The full JSON report is still available.
+- Exit 2 means the comparison could not be scored. Check the input hashes and CLI diagnostics. Only the specific unsupported-number error qualifies as an abstention.
 
 ### Selection and scoring
 
