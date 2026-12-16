@@ -16,6 +16,10 @@ The [number grammar](../src/number.rs) keeps a signed integer count of millionth
 | --- | --- | --- |
 | twenty-five cents | $0.25 | Both are USD 0.25. |
 | 50 pence | 50 pounds | GBP 0.50 became GBP 50. |
+| a two-million-dollar project | a two-billion-dollar project | USD 2,000,000 became USD 2,000,000,000. |
+| a five-hundred-meter run | a five-hundred-kilometer run | 500 m became 500 km. |
+| a five-percentage-point rise | a five percent rise | The units differ. |
+| 3h | three hours | Both mean 3 h. |
 | $5K | $5 | USD 5,000 became USD 5. |
 | 5m | five meters | Both are 5 m. A monetary scale needs a currency. |
 | minus 10 percent | 10% | The sign changed. |
@@ -27,7 +31,7 @@ The grammar handles English cardinal words, decimal digits, common scales, money
 
 A hyphen attached to the end of a value can separate a range, as in `1-3`. A separated minus can be a sign, as in `5% -10%`. Use “to” for ranges and spell out “minus” if ambiguous. Some [month names and spoken years](../src/number/calendar.rs) are recognized in context. A following explicit unit takes priority in a phrase such as “in May 25 cents”.
 
-The grammar cannot establish the meaning of fractions, ratios, scientific notation, product identifiers, phone numbers, Roman numerals, non-English formats or all dates. Unsupported expressions can be split or skipped. Always check these separately.
+The grammar cannot establish the meaning of fractions, ratios, scientific notation, product identifiers, phone numbers, Roman numerals, non-English formats or all dates. It does not infer a shared unit for both ends of a range. In “5-to-10-minute” the first value has no explicit unit. Repeat units on both ends when they matter. Unsupported expressions can be split or skipped. Always check these separately.
 
 ## 3. Align the two sequences
 
@@ -74,6 +78,8 @@ In the browser, the CSV lists flags and any matched rows that have notes. Cells 
 The browser adds `reviewed` and `note` to each JSON row. With Web Crypto it also records `input_sha256.script` and `input_sha256.captions` over the UTF-8 texts submitted to the worker, after browser text-area line-ending normalization. A byte-order mark can also be removed during text file decoding. File names and media are not part of the comparison.
 
 Restore by comparing the original pair in the app and choosing **Restore review**. The app checks the digests and every finding, then offers to add marks and missing notes. An incompatible row or conflicting note stops the entire import. You can cancel before applying. Restoring the same review again adds nothing. Reports from the command line have no browser decisions and cannot be imported. The digests identify the input pair. They cannot authenticate another editor.
+
+If a parser update changes the findings, keep the original JSON and open your previous HTML version alongside the new comparison. Check the affected cues again before copying notes. This prevents an old approval from silently clearing a new price or unit change.
 
 ### Boundaries
 

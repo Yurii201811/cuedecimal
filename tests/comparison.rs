@@ -401,3 +401,130 @@ fn subtitle_character_references_are_decoded_exactly_once() {
         1
     );
 }
+
+#[test]
+fn scaled_compounds_keep_the_amount_and_dimension() {
+    for (phrase, expanded, value, unit) in [
+        ("a two-million-dollar project", "$2M", "2000000", "USD"),
+        ("a 3.5-million-euro grant", "€3,500,000", "3500000", "EUR"),
+        ("a 10-BILLION-POUND bid", "£10B", "10000000000", "GBP"),
+        ("a five‑hundred‑meter run", "500 m", "500", "m"),
+        ("a 5-hundred-dollar fine", "$500", "500", "USD"),
+        (
+            "a 5-hundred-million-dollar fund",
+            "$500M",
+            "500000000",
+            "USD",
+        ),
+        ("a three-hundred-fifty-mile route", "350 miles", "350", "mi"),
+        (
+            "a one-hundred-and-twenty-five-cent fee",
+            "$1.25",
+            "1.25",
+            "USD",
+        ),
+        (
+            "a two-hundred-and-five-thousand-dollar loan",
+            "$205,000",
+            "205000",
+            "USD",
+        ),
+    ] {
+        equivalent(phrase, expanded, value, unit);
+    }
+    for (script, caption, status) in [
+        (
+            "a two-million-dollar project",
+            "a two-billion-dollar project",
+            Finding::Changed,
+        ),
+        (
+            "a 5-million-dollar project",
+            "a 5-million-euro project",
+            Finding::UnitChanged,
+        ),
+        (
+            "a five-hundred-meter run",
+            "a five-hundred-kilometer run",
+            Finding::UnitChanged,
+        ),
+    ] {
+        let r = run(script, caption);
+        assert_eq!(
+            (r.flagged, r.items[0].status),
+            (1, status),
+            "{script}/{caption}"
+        );
+    }
+}
+
+#[test]
+fn hyphenated_percentage_points_are_distinct_from_rates() {
+    for phrase in [
+        "a five-percentage-point rise",
+        "a 5 percentage-point rise",
+        "5-PERCENTAGE-POINTS",
+    ] {
+        equivalent(phrase, "five percentage points", "5", "percentage points");
+        assert_eq!(
+            run(phrase, "a five percent rise").items[0].status,
+            Finding::UnitChanged
+        );
+    }
+    equivalent("a five-per-cent increase", "a 5% increase", "5", "%");
+    equivalent("a 5-percent increase", "a 5% increase", "5", "%");
+}
+
+#[test]
+fn compound_hyphens_preserve_ranges_and_signs() {
+    for (script, caption) in [
+        ("The 2019-2020 report", "The 2019 to 2020 report"),
+        ("The 5-10 minute interval", "The 5 to 10 minute interval"),
+        ("A 5-to-10-minute wait", "A 5 to 10 minute wait"),
+        ("A FIVE‑TO‑TEN‑MINUTE wait", "A 5 to 10 minute wait"),
+        ("one hundred-two hundred dollars", "100 to 200 dollars"),
+        ("five hundred-one thousand dollars", "500 to 1000 dollars"),
+        ("twenty -five", "20, minus 5"),
+        ("3 to -5°C", "three to minus five degrees Celsius"),
+        ("500, minus 10%", "five hundred -ten percent"),
+        ("5 million, minus $1", "five million -one dollar"),
+        ("$1-$5", "one dollar to five dollars"),
+    ] {
+        let r = run(script, caption);
+        assert_eq!((r.matched, r.flagged), (2, 0), "{script}/{caption}");
+    }
+    equivalent(
+        "There were 5 volunteers at the million-dollar fundraiser.",
+        "five",
+        "5",
+        "",
+    );
+}
+
+#[test]
+fn short_hour_labels_keep_their_unit() {
+    equivalent("The trip took 3h", "The trip took three hours", "3", "h");
+    equivalent("2 H", "two hours", "2", "h");
+    assert_eq!(
+        run("The trip took 3h", "The trip took 3").items[0].status,
+        Finding::UnitChanged
+    );
+    equivalent("We saw 3 houses", "three", "3", "");
+    equivalent("We saw 3 H&J stores", "three", "3", "");
+}
+
+#[test]
+fn split_compounds_preserve_text_and_cue_range() {
+    let vtt = "WEBVTT\n\n00:00.000 --> 00:01.000\nA <b>two-</b>\n\n00:01.100 --> 00:03.000\nmillion-dollar plan.";
+    let report = compare("$2 million", vtt).unwrap();
+    assert_eq!((report.matched, report.flagged), (1, 0));
+    let found = report.items[0].caption.as_ref().unwrap();
+    let cue = found.cue.unwrap();
+    assert_eq!(
+        (cue.first, cue.last, cue.start_ms, cue.end_ms),
+        (1, 2, 0, 3000)
+    );
+    assert_eq!(found.text, "two- million-dollar");
+    let srt = run("5 percentage points", "A five-percentage-\npoint change");
+    assert_eq!((srt.matched, srt.flagged), (1, 0));
+}

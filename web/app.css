@@ -105,6 +105,7 @@ h2{font-size:27px}
 #issueKind{color:var(--error);display:block;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px}
 .match #issueKind{color:var(--accent)}
 #finding{font-size:clamp(22px,2.1vw,30px);line-height:1.23;overflow-wrap:anywhere}
+#finding span{display:inline-block;max-width:100%;vertical-align:top}
 #finding:focus{outline:none}
 .pager{flex-shrink:0;gap:7px}
 .pager span{font-size:12px;color:var(--sub);margin-right:7px}
@@ -209,6 +210,12 @@ dialog pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 var(--mono)}
   .big{font-size:28px}
 }
 @media(max-width:565px){
+  .inspecthead.wide{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .inspecthead.wide>div:first-child{display:contents}
+  .wide .pager{display:flex;grid-row:1;grid-column:2}
+  .wide #issueKind{margin:0}
+  .wide #finding{grid-column:1/-1;line-height:1.35}
+  .wide #finding.long{font-size:clamp(16px,5vw,23px)}
   .brand{font-size:19px;gap:7px}
   .brand svg{height:31px;width:31px}
   .bar .primary{padding:0 11px;font-size:13px;min-height:40px;gap:4px}

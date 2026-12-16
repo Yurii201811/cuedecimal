@@ -126,7 +126,10 @@ function shortValue(m) {
     const whole = m.value.replace("-","");
     const [integer,frac=""] = whole.split(".");
     const symbol = {USD:"$",EUR:"€",GBP:"£"}[m.unit];
-    return (m.value.startsWith("-")?"−":"")+symbol+integer+"."+frac.padEnd(2,"0");
+    // Keep the decimal digits as text. Large amounts with fractional cents
+    // lose precision if passed through Number for display.
+    const grouped=integer.replace(/\B(?=(?:\d{3})+$)/g,",");
+    return (m.value.startsWith("-")?"−":"")+symbol+grouped+"."+frac.padEnd(2,"0");
   }
   return m.value+(m.unit && !["%","°","°C","°F"].includes(m.unit)?" ":"")+m.unit;
 }
@@ -223,7 +226,13 @@ function showList() {
     entries.append(li);
     const cue=item.caption?.cue;
     const prefix=cue?stamp(cue.start_ms):"Line "+item.script.line;
-    const option=text("option",prefix+"   "+shortValue(item.script)+" → "+shortValue(item.caption));
+    const values=shortValue(item.script)+(isFlag(item)?" → ":" = ")+shortValue(item.caption);
+    const full=prefix+"   "+values;
+    // A clipped price can change the apparent scale. Keep long pairs in
+    // the wrapping detail heading and identify them here by index and time.
+    const compact={changed:"Changed",unit_changed:"New unit",missing:"Missing",extra:"Extra",match:"Match"};
+    const brief="#"+visible.length+" · "+prefix.split(".")[0]+" · "+compact[item.status];
+    const option=text("option",full.length>30?brief:full);
     option.value=String(i);
     options.append(option);
   });
@@ -263,7 +272,11 @@ function setActive(i) {
   $("time").textContent=cue?stamp(cue.start_ms):"—";
   $("cue").textContent=cueLabel(cue);
   $("issueKind").textContent=titles[row.status];
-  $("finding").textContent=shortValue(row.script)+(isFlag(row)?" → ":" = ")+shortValue(row.caption);
+  const left=shortValue(row.script), right=shortValue(row.caption);
+  const finding=$("finding");
+  finding.replaceChildren(text("span",left),isFlag(row)?" → ":" = ",text("span",right));
+  finding.classList.toggle("long",Math.max(left.length,right.length)>19);
+  finding.closest(".inspecthead").classList.toggle("wide",Math.max(left.length,right.length)>12);
   $("inspector").classList.toggle("match",!isFlag(row));
   $("explain").textContent=row.detail;
   $("note").value=row.note;

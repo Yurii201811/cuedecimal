@@ -119,12 +119,31 @@ fn money_scale(s: &str) -> Option<i128> {
 fn pair(w: &[Word], i: usize) -> Option<(i128, usize)> {
     let n = small(word(w, i))?;
     if n >= 20 {
-        let j = i + 1 + usize::from(word(w, i + 1) == "-");
+        let j = after_hyphen(w, i + 1);
         if let Some(m @ 1..=9) = small(word(w, j)) {
             return Some((n + m, j + 1));
         }
     }
     Some((n, i + 1))
+}
+
+// Only consume a connector as part of a recognized compound. The hyphen
+// can end a caption line, but a separated "-five" starts a signed amount.
+fn after_hyphen(w: &[Word], at: usize) -> usize {
+    at + usize::from(at > 0 && word(w, at) == "-" && w[at - 1].end == w[at].start)
+}
+
+fn following_group(w: &[Word], at: usize) -> usize {
+    let next = after_hyphen(w, at);
+    if word(w, next) == "and" {
+        after_hyphen(w, next + 1)
+    } else if at >= 2 && word(w, at - 2) == "-" {
+        // "one-hundred-five" has hyphens throughout. Keep the endpoints
+        // of "one hundred-two hundred" separate.
+        next
+    } else {
+        at
+    }
 }
 
 // Return the whole group and the first word after it. "and" only connects
@@ -137,13 +156,14 @@ fn group(w: &[Word], i: usize) -> Option<(i128, usize)> {
     } else {
         pair(w, i)?
     };
-    if word(w, at) != "hundred" || !(1..=99).contains(&n) {
+    let hundred = after_hyphen(w, at);
+    if word(w, hundred) != "hundred" || !(1..=99).contains(&n) {
         return Some((n, at));
     }
-    let next = at + 1 + usize::from(word(w, at + 1) == "and");
+    let next = following_group(w, hundred + 1);
     Some(match pair(w, next) {
-        Some((m, end)) => (n * 100 + m, end),
-        None => (n * 100, at + 1),
+        Some((m, end)) if word(w, after_hyphen(w, end)) != "hundred" => (n * 100 + m, end),
+        _ => (n * 100, hundred + 1),
     })
 }
 
@@ -153,12 +173,13 @@ fn spoken(w: &[Word]) -> Option<(i128, usize)> {
     let mut largest = i128::MAX;
     let mut end = 0;
     while let Some((n, j)) = group(w, at) {
-        match scale(word(w, j)) {
+        let marker = after_hyphen(w, j);
+        match scale(word(w, marker)) {
             Some(s) if s < largest => {
                 largest = s;
                 total += n * s;
-                end = j + 1;
-                at = end + usize::from(word(w, end) == "and");
+                end = marker + 1;
+                at = following_group(w, end);
             }
             Some(_) => break,
             None => {
@@ -234,9 +255,15 @@ fn magnitude(w: &[Word]) -> Parse<(i128, usize)> {
             at = i;
         }
     }
-    if let Some(s) = scale(word(w, at)) {
+    let mut marker = after_hyphen(w, at);
+    if word(w, marker) == "hundred" && at == 1 && (ONE..100 * ONE).contains(&value) {
+        value *= 100;
+        at = marker + 1;
+        marker = after_hyphen(w, at);
+    }
+    if let Some(s) = scale(word(w, marker)) {
         value *= s;
-        at += 1;
+        at = marker + 1;
     }
     if value >= (MAX_INTEGER + 1) * ONE {
         return Err("Quantity exceeds 15 whole-number digits.");
@@ -261,9 +288,10 @@ fn minor(s: &str) -> Option<&'static str> {
 }
 
 fn unit(w: &[Word], i: usize) -> Option<(&'static str, usize)> {
-    match (word(w, i), word(w, i + 1)) {
-        ("percentage", "point" | "points") => return Some(("percentage points", 2)),
-        ("per", "cent") => return Some(("%", 2)),
+    let second = after_hyphen(w, i + 1);
+    match (word(w, i), word(w, second)) {
+        ("percentage", "point" | "points") => return Some(("percentage points", second - i + 1)),
+        ("per", "cent") => return Some(("%", second - i + 1)),
         _ => (),
     }
     Some((
@@ -272,6 +300,7 @@ fn unit(w: &[Word], i: usize) -> Option<(&'static str, usize)> {
             "second" | "seconds" | "sec" | "secs" | "s" => "s",
             "minutes" | "minute" | "min" | "mins" => "min",
             "hour" | "hours" | "hr" | "hrs" => "h",
+            "h" if word(w, i + 1) != "&" || w[i].end != w[i + 1].start => "h",
             "day" | "days" => "days",
             "week" | "weeks" => "weeks",
             "month" | "months" => "months",
@@ -472,8 +501,14 @@ pub(super) fn extract(doc: &Document, source: &str) -> Result<Vec<Mention>, Erro
             Some(date)
         } else {
             // Preserve the minus on a separated value or a new cue. Only an
-            // adjacent hyphen, as in "1-3", acts as a range separator.
-            let touches_number = last_end == Some(i) && words[i - 1].end == start;
+            // attached hyphen, as in "1-3" or "5-to-10", separates a range.
+            let touches_number = last_end.is_some_and(|at: usize| {
+                let join = &doc.text[words[at - 1].end..start];
+                join.is_empty()
+                    || join
+                        .strip_prefix(['-', '‐', '‑'])
+                        .is_some_and(|s| s.eq_ignore_ascii_case("to"))
+            });
             parse(&words[i..], touches_number).map_err(|message| {
                 let (line, _) = doc.locate(start, words[i].end);
                 Error::new(format!("{source} line {line}: {message}"))

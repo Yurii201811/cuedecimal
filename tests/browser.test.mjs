@@ -110,6 +110,31 @@ test("file picker and WebVTT, then invalid input leaves the last result usable",
   assert.equal(await page.locator("#captions").inputValue(),"");
 });
 
+test("scaled prices and units keep their original spelling and exact exported values",async t=>{
+  const page=await setup(t);
+  await page.setViewportSize({width:320,height:700});
+  await compare(page,"A two-million-dollar project. A five-hundred-meter run. Cost $123456789012345.678901.",
+    "1\n00:00:00,000 --> 00:00:02,500\nA two-billion-dollar project.\n\n"+
+    "2\n00:00:02,500 --> 00:00:05,000\nA five-hundred-kilometer run.\n\n"+
+    "3\n00:00:05,000 --> 00:00:07,000\nCost $123456789012345.678902.");
+  await page.getByRole("heading",{name:"$2,000,000.00 → $2,000,000,000.00"}).waitFor();
+  assert.equal(await page.locator("#mobileItems option:checked").textContent(),"#1 · 00:00:00 · Changed");
+  assert.equal(await page.locator("#refContext mark").innerText(),"two-million-dollar");
+  await click(page,"Next value");
+  assert.equal(await page.locator("#finding").textContent(),"500 m → 500 km");
+  await click(page,"Next value");
+  assert.equal(await page.locator("#finding").textContent(),"$123,456,789,012,345.678901 → $123,456,789,012,345.678902");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await page.locator("#finding span").evaluateAll(values=>values.every(v=>
+    v.getBoundingClientRect().height<=parseFloat(getComputedStyle(v).lineHeight)+1)),true);
+  const [,raw]=await exportText(page,"#json");
+  const data=JSON.parse(raw);
+  assert.equal(data.items[0].script.value,"2000000");
+  assert.equal(data.items[0].caption.value,"2000000000");
+  assert.equal(data.items[1].status,"unit_changed");
+  assert.equal(data.items[2].script.value,"123456789012345.678901");
+});
+
 test("a reviewer can navigate, preserve notes and export edits without rewriting the input",async t=>{
   const page=await setup(t);
   const note='=Check "price", ask editor\nKeep $0.25';

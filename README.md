@@ -9,6 +9,8 @@ Compare an approved English script with SRT or WebVTT captions. The offline brow
 
 [**Try the example**](https://yurii201811.github.io/demos/cuedecimal/) · [Download v0.1.0](https://github.com/Yurii201811/cuedecimal/releases/tag/v0.1.0) · [How the comparison works](docs/comparison.md) · [Speech evaluation](benchmark/librispeech/README.md)
 
+**Using v0.1.0?** Check hyphenated amounts such as “two-million-dollar” and “five-hundred-meter” manually. That release can compare only the first number and miss a change in scale or unit. The [development build](#build-and-test) includes the correction.
+
 [![CueDecimal shows two changes on a 15-second timeline. The selected cue at one second compares twenty-five cents to $25.](docs/review.png)](https://yurii201811.github.io/demos/cuedecimal/)
 
 ## Review a track
