@@ -1,0 +1,25 @@
+[package]
+name = "cuedecimal"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Check prices, percentages and quantities in timed captions against an approved English script."
+repository = "https://github.com/Yurii201811/cuedecimal"
+categories = ["command-line-utilities", "text-processing", "wasm"]
+keywords = ["subtitles", "captions", "srt", "webvtt", "transcription"]
+exclude = ["/web", "/tools", "/.github", "/package*.json", "/docs", "/benchmark"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true
+panic = "abort"

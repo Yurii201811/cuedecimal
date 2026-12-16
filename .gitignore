@@ -1,0 +1,10 @@
+/target/
+/dist/
+/node_modules/
+/benchmark/recording/
+*.bin
+*.wav
+.DS_Store
+__pycache__/
+*.pyc
+/benchmark/librispeech/recording/

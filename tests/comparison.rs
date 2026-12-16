@@ -1,0 +1,266 @@
+use cuedecimal::{CueRange, Finding, MAX_BYTES, Report, compare, timecode};
+
+fn caption(text: &str) -> String {
+    format!("7\n00:00:01,005 --> 00:00:04,120\n{text}\n")
+}
+fn run(a: &str, b: &str) -> Report {
+    compare(a, &caption(b)).unwrap()
+}
+fn equivalent(a: &str, b: &str, number: &str, unit: &str) {
+    for (a, b) in [(a, b), (b, a)] {
+        let result = run(a, b);
+        assert_eq!(result.matched, 1, "{a} vs {b}: {result:?}");
+        assert_eq!(result.flagged, 0);
+        let got = result.items[0].caption.as_ref().unwrap();
+        assert_eq!(got.value, number);
+        assert_eq!(got.unit, unit);
+    }
+}
+
+#[test]
+fn spoken_minor_units_and_money() {
+    for a in [
+        "25 cents",
+        "twenty-five cents",
+        "TWENTY FIVE CENTS",
+        "25¢",
+        "$0.2500",
+        "USD .25",
+        "twenty‑five cents",
+    ] {
+        equivalent(a, "$0.25", "0.25", "USD");
+    }
+    equivalent("a dollar and nine cents", "$1.09", "1.09", "USD");
+    equivalent("two dollars five cents", "2.05 USD", "2.05", "USD");
+    equivalent("£0.05", "five pence", "0.05", "GBP");
+    equivalent("50p", "fifty pence", "0.5", "GBP");
+    equivalent("5 pounds and 10 pence", "£5.10", "5.1", "GBP");
+    equivalent("€4.75", "four euros and seventy five cents", "4.75", "EUR");
+    equivalent(
+        "−$1,050.00",
+        "minus one thousand and fifty dollars",
+        "-1050",
+        "USD",
+    );
+    equivalent("USD -25", "negative twenty-five dollars", "-25", "USD");
+}
+
+#[test]
+fn dangerous_100_fold_error_is_not_a_match() {
+    let result = run("It costs twenty five cents.", "It costs $25.");
+    let item = &result.items[0];
+    assert_eq!(item.status, Finding::Changed);
+    assert_eq!(item.script.as_ref().unwrap().text, "twenty five cents");
+    assert_eq!(item.caption.as_ref().unwrap().text, "$25");
+    assert!(item.detail.contains("100×"));
+    assert_eq!(
+        item.caption.as_ref().unwrap().cue.unwrap(),
+        CueRange {
+            first: 1,
+            last: 1,
+            start_ms: 1005,
+            end_ms: 4120
+        }
+    );
+    assert!(run("$25", "25¢").items[0].detail.contains("1/100"));
+    assert_eq!(run("$0", "$0.01").flagged, 1);
+    assert!(run("five", "minus five").items[0].detail.contains("sign"));
+}
+
+#[test]
+fn percentages_and_units_are_meaningful() {
+    equivalent("twenty percent", "20%", "20", "%");
+    equivalent("two point zero five per cent", "2.05%", "2.05", "%");
+    equivalent("point nine percent", ".9%", "0.9", "%");
+    equivalent(
+        "1 percentage point",
+        "one percentage point",
+        "1",
+        "percentage points",
+    );
+    equivalent("minus 3 degrees Celsius", "-3°C", "-3", "°C");
+    equivalent("four minutes", "4 min", "4", "min");
+    equivalent("one point five kilograms", "1.5 kg", "1.5", "kg");
+    equivalent("twenty liters", "20L", "20", "L");
+    for (a, b) in [
+        ("20%", "20"),
+        ("3 percentage points", "3%"),
+        ("€25", "25 dollars"),
+        ("25", "$25"),
+        ("2g", "2kg"),
+        ("5°C", "5°F"),
+        ("5 days", "5 hours"),
+        ("3 miles", "3 km"),
+    ] {
+        assert_eq!(run(a, b).items[0].status, Finding::UnitChanged, "{a}/{b}");
+    }
+}
+
+#[test]
+fn scaled_integers_and_spoken_fraction() {
+    for (a, b) in [
+        ("two thousand twenty seven", "2027"),
+        ("one hundred and fifty seven", "157"),
+        (
+            "one billion two hundred thirty-four million five hundred and sixty seven thousand eight hundred and ninety",
+            "1234567890",
+        ),
+        ("one point two million", "1200000"),
+        ("3.125 billion", "3125000000"),
+        ("point zero zero zero zero zero one", "0.000001"),
+        ("a hundred", "100"),
+    ] {
+        equivalent(a, b, b, "");
+    }
+    equivalent("one million dollars", "$1,000,000.00", "1000000", "USD");
+    assert_eq!(run("one and two", "1, then 2").matched, 2);
+    assert_eq!(run("First 12. Then 24.", "twelve, twenty-four").matched, 2);
+}
+
+#[test]
+fn sequence_alignment_retains_matches_on_both_sides_of_an_omission() {
+    let r = run("1, 2, 3, 4, 5", "1, 3, 4, 6, 5");
+    assert_eq!(r.matched, 4);
+    assert_eq!(r.flagged, 2);
+    assert_eq!(r.items[1].status, Finding::Missing);
+    assert!(r.items[1].caption.is_none());
+    assert_eq!(r.items[4].status, Finding::Extra);
+    assert!(r.items[4].script.is_none());
+    assert_eq!(run("10, 20", "20, 10").flagged, 2);
+    assert_eq!(run("5, 5, 6", "5, 6").items[1].status, Finding::Missing);
+    assert_eq!(
+        run("zero", "costs nothing").items[0].status,
+        Finding::Missing
+    );
+}
+
+#[test]
+fn adjacent_cues_and_formatted_text_preserve_locations() {
+    let text = "\u{feff}WEBVTT - Review 2026\r\nLanguage: en\r\n\r\nNOTE version 84\r\n23 numbers\r\n\r\nSTYLE\r\n::cue {font-size:20px}\r\n\r\nREGION\r\nwidth:80%\r\n\r\nref-8\r\n00:04.015 --> 00:05.500 align:start position:50%\r\n<v Agent 05><i>twenty</i>\r\n\r\nref-9\r\n00:05.650 --> 00:08.200\r\n<c.note>five&nbsp;cents</c>\r\n";
+    let r = compare("\u{feff}Price\r\n$0.25", text).unwrap();
+    assert_eq!((r.matched, r.flagged, r.cues), (1, 0, 2));
+    let c = r.items[0].caption.as_ref().unwrap();
+    assert_eq!(c.text, "twenty five cents");
+    assert_eq!(
+        c.cue,
+        Some(CueRange {
+            first: 1,
+            last: 2,
+            start_ms: 4015,
+            end_ms: 8200
+        })
+    );
+    assert_eq!(r.items[0].script.as_ref().unwrap().line, 2);
+    assert_eq!(c.line, 15);
+}
+
+#[test]
+fn do_not_join_through_pause_overlap_or_sentence_boundary() {
+    for next in ["00:09.000", "00:03.990"] {
+        let captions = format!(
+            "WEBVTT\n\n00:01.000 --> 00:04.000\ntwenty\n\n{next} --> 00:10.000\nfive cents"
+        );
+        let r = compare("$0.25", &captions).unwrap();
+        assert_eq!(r.caption_values, 2);
+        assert!(r.flagged > 0);
+    }
+    let r = run("twenty. five cents", "20. 5¢");
+    assert_eq!(r.matched, 2);
+}
+
+#[test]
+fn numbers_in_timing_ids_and_markup_are_not_compared() {
+    let r = compare(
+        "The 82 items.",
+        "551\n00:03:10,700 --> 00:03:12,810\n<font color=\"#550082\">The 82 items.</font>",
+    )
+    .unwrap();
+    assert_eq!((r.caption_values, r.matched), (1, 1));
+    let r = compare(
+        "The 82 items.",
+        "WEBVTT\n\n82\n00:03:10.700 --> 00:03:12.810\n<00:03:10.900>The items.",
+    )
+    .unwrap();
+    assert_eq!((r.caption_values, r.flagged), (0, 1));
+}
+
+#[test]
+fn invalid_captions_fail_with_actionable_message() {
+    let invalid = [
+        "",
+        "10, test",
+        "WEBVTT\n\nNOTE only 2 examples",
+        "WEBVTT\n00:01.000 --> 00:02.000\n7",
+        "12\nbad --> end\n7",
+        "01:01:01,001 --> 01:01:01,001\n7",
+        "00:61:02,001 --> 01:03:22,005\n7",
+        "00:00:06,001 --> 00:00:05,999\n7",
+        "00:00:01,000 --> 00:00:02,000\n<i></i>",
+        "WEBVTT\n\n00:07.000 --> 00:08.500\n7\n\n00:03.050 --> 00:04.800\n5",
+        "WEBVTT\n\n00:00.000 --> 00:01.000\n7\n00:02.000 --> 00:03.000\n5",
+        "000:00:02,000 --> 000:00:03,000 invalid\n7",
+        "00:00:02,000 --> 00:00:03,000\n7\0",
+    ];
+    for text in invalid {
+        assert!(compare("7", text).is_err(), "accepted {text:?}");
+    }
+    assert!(
+        compare("7", "1\n00:60:00,000 --> 00:61:00,000\n7")
+            .unwrap_err()
+            .to_string()
+            .contains("line 2")
+    );
+}
+
+#[test]
+fn unsupported_or_ambiguous_numbers_do_not_turn_green() {
+    for text in [
+        "No numbers in this script.",
+        "",
+        "$0,25",
+        "2.4.7",
+        "€5 USD",
+        "$25 cents",
+        "0.000001 cents",
+        "12,34,567",
+        "1234567890123456",
+        "0.0000001",
+        "one point one two three four five six seven",
+    ] {
+        assert!(compare(text, &caption("7")).is_err(), "accepted {text}");
+    }
+    assert!(compare("7", &caption("$1,23")).is_err());
+}
+
+#[test]
+fn input_and_alignment_limits_are_enforced() {
+    assert!(compare(&"a".repeat(MAX_BYTES + 1), &caption("7")).is_err());
+    assert!(compare("7", &"a".repeat(MAX_BYTES + 1)).is_err());
+    assert!(compare(&"7 ".repeat(2001), &caption("7")).is_err());
+    assert!(compare("7", &caption(&"7 ".repeat(2001))).is_err());
+    assert!(compare("7", &caption(&"x ".repeat(180_002))).is_err());
+    let r = run(&"7 ".repeat(2000), &"7 ".repeat(2000));
+    assert_eq!((r.matched, r.flagged), (2000, 0));
+}
+
+#[test]
+fn mixed_unicode_and_timecodes() {
+    let r = run("💡 Åsa → $0.25", "🎙️ Åsa <b>25</b>¢ — café");
+    assert_eq!(r.matched, 1);
+    assert!(
+        r.items[0]
+            .caption
+            .as_ref()
+            .unwrap()
+            .context
+            .contains("café")
+    );
+    assert_eq!(timecode(360_002_350), "100:00:02.350");
+}
+
+#[test]
+fn adjacent_amounts_have_their_own_currency() {
+    assert_eq!(run("one dollar and five euros", "$1 €5").matched, 2);
+    assert_eq!(run("5 items, six dollars", "5 $6").matched, 2);
+    assert_eq!(run("one dollar, two dollars", "$1 $2").matched, 2);
+}

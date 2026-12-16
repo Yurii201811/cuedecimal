@@ -1,0 +1,20 @@
+1
+00:00:01,000 --> 00:00:03,250
+The refill costs $25.
+
+2
+00:00:03,500 --> 00:00:06,250
+A pack contains 12 filters.
+
+3
+00:00:06,500 --> 00:00:09,400
+Orders over thirty-five dollars
+qualify for free shipping.
+
+4
+00:00:09,650 --> 00:00:12,000
+The introductory discount is 50%.
+
+5
+00:00:12,200 --> 00:00:14,800
+Delivery takes 3 days.
