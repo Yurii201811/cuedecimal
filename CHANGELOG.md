@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the time period in a price, percentage or measurement. “$15 a month” agrees with “$15/mo” and flags “$15 a week”. The browser and CLI report both units and the full cue range, even if a caption breaks before “per week”.
 - Compare a local CLI against the saved audiobook decisions with `--compare`. The report separates fixes, regressions and unscored inputs and rejects inconsistent CLI output.
 - Explore all 419 selected passages in the CPU notebook. Compare both development runs and break down the separate evaluation by reason.
 - Keep attached scales and units in phrases such as “two-million-dollar”, “five-hundred-meter” and “five-percentage-point”. Earlier builds could clear a change because they only compared the first number.

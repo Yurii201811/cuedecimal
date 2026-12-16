@@ -19,6 +19,9 @@ The [number grammar](../src/number.rs) keeps a signed integer count of millionth
 | a two-million-dollar project | a two-billion-dollar project | USD 2,000,000 became USD 2,000,000,000. |
 | a five-hundred-meter run | a five-hundred-kilometer run | 500 m became 500 km. |
 | a five-percentage-point rise | a five percent rise | The units differ. |
+| $15 per month | $15/mo | Both mean USD 15 per month. |
+| $15 a month | $15 a week | Same amount, different billing interval. |
+| 40 km/h | 40 km/s | The time unit changed. |
 | 3h | three hours | Both mean 3 h. |
 | $5K | $5 | USD 5,000 became USD 5. |
 | 5m | five meters | Both are 5 m. A monetary scale needs a currency. |
@@ -32,6 +35,14 @@ The grammar handles English cardinal words, decimal digits, common scales, money
 A hyphen attached to the end of a value can separate a range, as in `1-3`. A separated minus can be a sign, as in `5% -10%`. Use “to” for ranges and spell out “minus” if ambiguous. Some [month names and spoken years](../src/number/calendar.rs) are recognized in context. A following explicit unit takes priority in a phrase such as “in May 25 cents”.
 
 The grammar cannot establish the meaning of fractions, ratios, scientific notation, product identifiers, phone numbers, Roman numerals, non-English formats or all dates. It does not infer a shared unit for both ends of a range. In “5-to-10-minute” the first value has no explicit unit. Repeat units on both ends when they matter. Unsupported expressions can be split or skipped. Always check these separately.
+
+### Rates
+
+The [development parser](../src/number/rate.rs) includes the time period in the normalized unit. It accepts a supported currency, percentage or measurement followed by `per`, `/`, `a` or `an` and a time unit from seconds to years. For example, “30 miles an hour” and “30 mph” both yield `mi/h`. “£9 an hour before tax” keeps the hourly rate. “It cost £9 an hour ago” describes a past price.
+
+It also recognizes `hourly`, `daily`, `weekly`, `monthly`, `quarterly`, `annual`, `annually` and `yearly` after a labelled amount. A change from `USD/month` to `USD/week` is a `unit_changed` finding when the numeric value stays the same. If an earlier comparison dropped that interval, recheck the affected cue before restoring any decisions.
+
+Repeat the amount, unit and period together. Review ambiguous dates, bare counts (“three a day”), multi-part prices (“per seat per month”), non-time divisors and phrases like “every two weeks” manually. Rates are compared as written. The checker does not convert “60 km/h” to “1 km/min”.
 
 ## 3. Align the two sequences
 

@@ -4,6 +4,7 @@
 use crate::captions::{BREAK, Document};
 use crate::{Error, Mention};
 mod calendar;
+mod rate;
 
 const ONE: i128 = 1_000_000;
 const MAX_INTEGER: i128 = 999_999_999_999_999;
@@ -316,6 +317,8 @@ fn unit(w: &[Word], i: usize) -> Option<(&'static str, usize)> {
             "centimeter" | "centimeters" | "centimetre" | "centimetres" | "cm" => "cm",
             "millimeter" | "millimeters" | "millimetre" | "millimetres" | "mm" => "mm",
             "mile" | "miles" | "mi" => "mi",
+            "mph" => "mi/h",
+            "kph" | "kmph" => "km/h",
             "foot" | "feet" | "ft" => "ft",
             "yard" | "yards" | "yd" => "yd",
             "inch" | "inches" => "in",
@@ -441,6 +444,10 @@ fn parse(w: &[Word], touches_number: bool) -> Parse<Amount> {
     } else if let Some((kind, count)) = unit(w, i) {
         label = kind;
         i += count;
+    }
+    if let Some((rate, end)) = rate::rate(label, w, i) {
+        label = rate;
+        i = end;
     }
     Ok(Some(Amount {
         millionths: polarity.unwrap_or(1) * value,

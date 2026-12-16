@@ -528,3 +528,113 @@ fn split_compounds_preserve_text_and_cue_range() {
     let srt = run("5 percentage points", "A five-percentage-\npoint change");
     assert_eq!((srt.matched, srt.flagged), (1, 0));
 }
+
+#[test]
+fn price_intervals_are_part_of_the_amount() {
+    for (script, caption, before, after) in [
+        ("$5 per month", "$5 per week", "USD/month", "USD/week"),
+        ("ten dollars a day", "$10 a year", "USD/day", "USD/year"),
+        ("£90 per hour", "£90", "GBP/h", "GBP"),
+        ("twenty-five cents", "$0.25/min", "USD", "USD/min"),
+        ("€120 a quarter", "€120 annually", "EUR/quarter", "EUR/year"),
+        ("3% monthly", "3% annual", "%/month", "%/year"),
+        ("40 km/h", "40 km/s", "km/h", "km/s"),
+        ("3 miles per hour", "3 miles per minute", "mi/h", "mi/min"),
+        ("2 litres per minute", "2 L/s", "L/min", "L/s"),
+        ("eight hours a day", "8 hours a week", "h/day", "h/week"),
+    ] {
+        let result = run(script, caption);
+        assert_eq!(result.items.len(), 1, "{script} vs {caption}");
+        assert_eq!(result.flagged, 1, "{script} vs {caption}");
+        let row = &result.items[0];
+        assert_eq!(row.status, Finding::UnitChanged);
+        assert_eq!(row.script.as_ref().unwrap().unit, before);
+        assert_eq!(row.caption.as_ref().unwrap().unit, after);
+        assert_eq!(row.script.as_ref().unwrap().text, script);
+        assert_eq!(row.caption.as_ref().unwrap().text, caption);
+    }
+}
+
+#[test]
+fn aliases_preserve_price_precision_and_period() {
+    equivalent("ten dollars a month", "$10/mo", "10", "USD/month");
+    equivalent("$15 a month after the trial", "$15/mo", "15", "USD/month");
+    equivalent("£9 an hour before tax", "£9/h", "9", "GBP/h");
+    equivalent("fifty cents per day", "$.50 daily", "0.5", "USD/day");
+    equivalent("25 pence a week", "£0.25/wk", "0.25", "GBP/week");
+    equivalent(
+        "€5.25 a year",
+        "5 euros and 25 cents per year",
+        "5.25",
+        "EUR/year",
+    );
+    equivalent(
+        "-$100 per hour",
+        "minus one hundred dollars hourly",
+        "-100",
+        "USD/h",
+    );
+    equivalent("twenty percent per year", "20% annually", "20", "%/year");
+    equivalent("30 miles an hour", "30 MPH", "30", "mi/h");
+    equivalent("90 kilometres per hour", "90 kph", "90", "km/h");
+    equivalent("two meters per second", "2 m/s", "2", "m/s");
+    equivalent(
+        "$2.000001 per minute",
+        "USD 2.000001/min",
+        "2.000001",
+        "USD/min",
+    );
+    equivalent(
+        "a five-dollar-per-month plan",
+        "$5 monthly",
+        "5",
+        "USD/month",
+    );
+}
+
+#[test]
+fn periods_respect_ordinary_phrases_and_separate_amounts() {
+    for price in [
+        "$5 a month ago",
+        "$5 a year later",
+        "$5 an hour earlier",
+        "$5 a day before",
+        "$5 a second time",
+        "$5 a second item",
+        "$5 a month from now",
+        "$5 a week back",
+        "$5 a year previously",
+        "$5. An hour went by.",
+        "$5 per person",
+        "$5 for a month",
+    ] {
+        equivalent(price, "$5", "5", "USD");
+    }
+    equivalent("five days earlier", "5 days", "5", "days");
+    equivalent("It was 20 in May", "20", "20", "");
+    equivalent("3 miles. Per hour is a separate line.", "3 mi", "3", "mi");
+    let range = run("$5-$10 per month", "$5 to $10/mo");
+    assert_eq!((range.matched, range.flagged), (2, 0));
+    let two = run("$10 per hour and $5 per day", "$10/h and $5/day");
+    assert_eq!((two.matched, two.flagged), (2, 0));
+}
+
+#[test]
+fn rate_location_spans_contiguous_cues_only() {
+    let captions = "WEBVTT\n\n00:00.000 --> 00:01.000\n$15\n\n00:01.050 --> 00:02.000\nper week\n";
+    let result = compare("$15 a month", captions).unwrap();
+    assert_eq!(result.flagged, 1);
+    let amount = result.items[0].caption.as_ref().unwrap();
+    assert_eq!(amount.unit, "USD/week");
+    assert_eq!(
+        (amount.cue.unwrap().first, amount.cue.unwrap().last),
+        (1, 2)
+    );
+    let gap = captions.replace("01.050 --> 00:02", "04.000 --> 00:05");
+    let result = compare("$15", &gap).unwrap();
+    assert_eq!(result.flagged, 0);
+    assert_eq!(
+        result.items[0].caption.as_ref().unwrap().cue.unwrap().last,
+        1
+    );
+}

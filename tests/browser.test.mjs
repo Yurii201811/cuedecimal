@@ -260,6 +260,52 @@ test("a slow comparison locks the draft, remains cancellable and cannot replace 
 const uploadSaved=(page,raw)=>page.locator("#savedFile").setInputFiles({
   name:"notes.json",mimeType:"application/json",buffer:Buffer.from(raw)
 });
+test("rate changes retain both cues, exact units and review history offline",async t=>{
+  const page=await setup(t,320);
+  const ref="The plan costs $15 a month. The speed is 40 km/h. The fee is 3% monthly.";
+  const caps="1\n00:00:00,000 --> 00:00:01,000\nThe plan costs $15\n\n"+
+    "2\n00:00:01,050 --> 00:00:02,000\nper week.\n\n"+
+    "3\n00:00:02,000 --> 00:00:04,000\nThe speed is 40 km/s. The fee is 3% annual.";
+  await compare(page,ref,caps);
+  const first="$15.00/month → $15.00/week";
+  await page.getByRole("heading",{name:first}).waitFor();
+  assert.equal(await page.locator("#cue").textContent(),"Cues 1–2");
+  assert.equal(await page.locator("#refContext mark").innerText(),"$15 a month");
+  assert.equal(await page.locator("#capContext mark").innerText(),"$15 per week");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const note="Keep the monthly price.";
+  await page.locator("#note").fill(note);
+  await click(page,"Mark reviewed");
+  await click(page,"Next value");
+  assert.equal(await page.locator("#finding").textContent(),"40 km/h → 40 km/s");
+  await click(page,"Next value");
+  assert.equal(await page.locator("#finding").textContent(),"3%/month → 3%/year");
+  const [,raw]=await exportText(page,"#json");
+  const data=JSON.parse(raw);
+  assert.deepEqual(data.items.map(i=>[i.status,i.script.unit,i.caption.unit]),[
+    ["unit_changed","USD/month","USD/week"],
+    ["unit_changed","km/h","km/s"],
+    ["unit_changed","%/month","%/year"]
+  ]);
+
+  const next=await setup(t);
+  await compare(next,ref,caps);
+  await next.getByRole("heading",{name:first}).waitFor();
+  await click(next,"Restore review");
+  // Same input digests, but an older comparison lost the time period.
+  data.items[0].script.unit="USD";
+  await uploadSaved(next,JSON.stringify(data));
+  await next.locator("#restoreError").filter({hasText:/Value 1 differs/}).waitFor();
+  assert.equal(await next.locator("#applySaved").isDisabled(),true);
+  assert.equal(await next.locator("#reviewed").textContent(),"0 of 3 flags reviewed");
+  await uploadSaved(next,raw);
+  await click(next,"Restore notes and marks");
+  assert.equal(await next.locator("#reviewed").textContent(),"1 of 3 flags reviewed");
+  assert.equal(await next.locator("#finding").textContent(),"40 km/h → 40 km/s");
+  await click(next,"Previous value");
+  assert.equal(await next.locator("#note").inputValue(),note);
+});
+
 test("a JSON handoff restores decisions, keeps live notes and advances to the next open flag",async t=>{
   const first=await setup(t);
   await first.locator("#note").fill("Price confirmed by the editor.");

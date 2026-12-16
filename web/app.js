@@ -122,16 +122,18 @@ function explanation(side,m) {
 
 function shortValue(m) {
   if (!m) return "—";
-  if (["USD","EUR","GBP"].includes(m.unit)) {
+  const [base,denominator]=m.unit.split("/");
+  if (["USD","EUR","GBP"].includes(base)) {
     const whole = m.value.replace("-","");
     const [integer,frac=""] = whole.split(".");
-    const symbol = {USD:"$",EUR:"€",GBP:"£"}[m.unit];
+    const symbol = {USD:"$",EUR:"€",GBP:"£"}[base];
     // Keep the decimal digits as text. Large amounts with fractional cents
     // lose precision if passed through Number for display.
     const grouped=integer.replace(/\B(?=(?:\d{3})+$)/g,",");
-    return (m.value.startsWith("-")?"−":"")+symbol+grouped+"."+frac.padEnd(2,"0");
+    const period=denominator ? "/"+denominator : "";
+    return (m.value.startsWith("-")?"−":"")+symbol+grouped+"."+frac.padEnd(2,"0")+period;
   }
-  return m.value+(m.unit && !["%","°","°C","°F"].includes(m.unit)?" ":"")+m.unit;
+  return m.value+(m.unit && !["%","°","°C","°F"].includes(base)?" ":"")+m.unit;
 }
 
 function cueLabel(cue) {
